@@ -191,7 +191,7 @@ def test_person_join_line_has_no_dot_beside_digits():
 
 def test_no_source_dot_beside_digits_in_the_changed_strings():
     lg = _read('dashboard-cloud', 'v2-logic.js')
-    for needle in ("'، بدعوة من '", "'، الداعي: '", "'، مدرّبون معتمدون '", "t + '، مرّ عليها أكثر من يوم'"):
+    for needle in ("'، بدعوة من '", "'، الداعي: '", "'، مدرّبون متعاقدون '", "t + '، مرّ عليها أكثر من يوم'"):
         assert needle in lg, needle
 
 

@@ -6352,7 +6352,7 @@
     var m = metrics || {};
     var slot = function (v) { return typeof v === 'number' ? ar(v) : NA; };
     out.head = 'الحسابات ' + (total != null ? ar(total) : (truncated ? NA : ar(raw.length))) + '، انضمّ هذا الأسبوع ' + slot(m.signups_7d) + '، اليوم ' + slot(m.signups_today)
-      + '، مدرّبون معتمدون ' + slot(m.trainers_approved) + '، باقات مدفوعة ' + slot(m.paid_plan);
+      + '، مدرّبون متعاقدون ' + slot(m.trainers_approved) + '، باقات مدفوعة ' + slot(m.paid_plan);
     return out;
   }
 

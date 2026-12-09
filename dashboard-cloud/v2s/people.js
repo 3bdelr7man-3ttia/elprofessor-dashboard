@@ -298,9 +298,11 @@
   var WAIT_CHIP = '<span class="v2p-ch2 k-await">ينتظر قرارك</span>';
   function stripEmails() { return Object.keys(stripCards()); }
   // row = {attr: 'data-a="..." data-...', name, initial, chips: html, lines: [html], off}
+  // حرف الصورة من الاسم نفسه لا من اللقب («أ.» · «د.» · «م.»)، وإلا تتشابه الصفوف كلها.
+  function nameInitial(name) { var n = String(name || '').trim().replace(/^(?:[أدم]\s*\.\s*|الأستاذة?\s+|الدكتورة?\s+)+/, '').trim(); return n ? n.charAt(0) : ''; }
   function rowShell(o) {
     return '<article class="v2p-u' + (o.off ? ' off' : '') + '" role="link" tabindex="0" ' + o.attr + ' aria-label="افتح صفحة ' + esc(o.name) + '">'
-      + '<span class="v2p-av" aria-hidden="true">' + U.avatarMark(o.initial) + '</span><div class="v2p-uid"><div class="v2p-l1"><h3>' + esc(o.name) + '</h3>' + (o.chips || '') + '</div>'
+      + '<span class="v2p-av" aria-hidden="true">' + U.avatarMark(nameInitial(o.name) || o.initial) + '</span><div class="v2p-uid"><div class="v2p-l1"><h3>' + esc(o.name) + '</h3>' + (o.chips || '') + '</div>'
       + o.lines.join('') + '</div>' + CHEV + '</article>';
   }
   function userRowHtml(u) {
@@ -450,6 +452,8 @@
     S.sig = signature();
   }
   function render(mod, view) {
+    // القائمة تظهر فورًا: شريط «محتاج قرارك» في «الناس» سطر واحد بالعدد، والبطاقات بضغطة.
+    if (window.V2STRIP && V2STRIP.fold) V2STRIP.fold('people');
     S.view = view; S.mod = mod; S.tab = tabOfMod(mod);
     if (S.tab === 'pipeline') { S.pipe.chip = S.pipe.next || (mod === 'invites' ? 'asked' : 'all'); S.pipe.next = null; S.pipe.stoppedOpen = false; }
     if (S.tab !== 'users') { /* الشاشات الأخرى تُرسم من جديد دائمًا */ }
@@ -1109,6 +1113,7 @@
     return m;
   }
   function scrollToStrip(email) {
+    if (window.V2STRIP && V2STRIP.unfold) V2STRIP.unfold('people');
     var z = document.getElementById('v2strip'); if (!z) return;
     var card = email ? stripCards()[String(email).toLowerCase()] : null;
     var target = (card && z.querySelector('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(card.id) : card.id) + '"]')) || z;

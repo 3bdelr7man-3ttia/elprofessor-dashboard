@@ -98,3 +98,8 @@
 .v2rd .drawer .dh h3{color:#21262E;font:700 19px/1.5 'IBM Plex Sans Arabic','Cairo',sans-serif}
 .v2rd .drawer .dh *{color:inherit}
 .v2rd .drawer .dh .k{color:#9E2B4E}
+
+/* «الناس»: الشريط مطويّ في سطر واحد (العنوان + العدد + زرّ العرض) */
+.v2z:has(> .v2z-b2.fold){display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding-block:12px}
+.v2z:has(> .v2z-b2.fold) .v2z-h{margin-bottom:0;flex:1 1 auto}
+.v2z-b2.fold{min-height:44px}

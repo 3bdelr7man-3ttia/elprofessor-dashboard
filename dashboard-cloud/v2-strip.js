@@ -11,9 +11,12 @@
   if (!L) return;
   var U = L.util;
   var ST = window.V2STRIP = {};
-  var S = { el: null, key: '', hide: false, open: '', all: {}, sig: '', timer: null, listening: false };
+  var S = { el: null, key: '', hide: false, open: '', all: {}, unfold: {}, sig: '', timer: null, listening: false };
   var INFO = {};       // قسم ⇒ سطر «للعلم» واحد (حالة أو عدّ حقيقي بدل الشريط الكحلي القديم اللي كان تحت الشريط)
   var SHOWN = 6;     // أول ٦ بطاقات؛ والباقي «اعرض الكل»
+  // «الناس»: الشريط مطويّ افتراضيًا (سطر واحد بالعدد) حتى تظهر القائمة فورًا؛ البطاقات نفسها بضغطة. باقي الأقسام كما هي.
+  var FOLDED = {};      // القسم يطلب الطيّ بـ`V2STRIP.fold(key)` (شاشة «الناس» تطلبه)؛ بلا طلب ⇒ الشريط مفتوح كما كان
+  function folded(key) { return !!FOLDED[key] && !S.unfold[key]; }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function V() { return window.V2 || null; }
@@ -130,10 +133,13 @@
       body = '<p class="v2z-empty">…جارٍ جلب القرارات</p>';
     } else if (!d.n) {
       body = '<p class="v2z-empty">' + esc(d.emptyText) + '</p>';
+    } else if (folded(S.key)) {
+      body = '<button type="button" class="v2z-b2 fold" data-fold="1" aria-expanded="false">اعرض القرارات (' + esc(U.ar(d.cards.length)) + ')</button>';
     } else {
       var all = !!S.all[S.key], shown = all ? d.cards : d.cards.slice(0, SHOWN);
       body = '<div class="v2z-grid">' + shown.map(cardHtml).join('') + '</div>'
-        + (d.cards.length > SHOWN ? '<button type="button" class="v2z-b3 more" data-more="1">' + (all ? 'اعرض أقل' : 'اعرض الكل (' + esc(U.ar(d.cards.length)) + ')') + '</button>' : '');
+        + (d.cards.length > SHOWN ? '<button type="button" class="v2z-b3 more" data-more="1">' + (all ? 'اعرض أقل' : 'اعرض الكل (' + esc(U.ar(d.cards.length)) + ')') + '</button>' : '')
+        + (FOLDED[S.key] ? '<button type="button" class="v2z-b3 more" data-fold="1" aria-expanded="true">أخفِ القرارات</button>' : '');
     }
     var warn = t && t.partial && !t.failed ? '<p class="v2z-fail">العدد ناقص — تعذّر جلب بعض المصادر، فيه قرارات ممكن ما تظهرش هنا.</p>' : '';
     el.hidden = false;
@@ -145,11 +151,12 @@
     el.querySelectorAll('[data-l]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-l'); S.open = S.open === k ? '' : k; draw(); }; });
     el.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { if (v.restore) v.restore(b.getAttribute('data-r')); }; });
     var rt = el.querySelector('[data-retry]'); if (rt) rt.onclick = function () { if (v.retry) v.retry(); };
+    el.querySelectorAll('[data-fold]').forEach(function (b) { b.onclick = function () { S.unfold[S.key] = !S.unfold[S.key]; draw(); }; });
     var mo = el.querySelector('[data-more]'); if (mo) mo.onclick = function () { S.all[S.key] = !S.all[S.key]; draw(); };
     return sigOf(d, t, loading);
   }
   function sigOf(d, t, loading) {
-    return [S.key, S.hide, S.open, !!S.all[S.key], loading, t ? [t.failed, t.partial].join(',') : '', d.cards.map(function (c) { return c.id + ':' + (c.returned || '') + ':' + (c.fp || ''); }).join('|'),
+    return [S.key, S.hide, S.open, !!S.all[S.key], !!S.unfold[S.key], loading, t ? [t.failed, t.partial].join(',') : '', d.cards.map(function (c) { return c.id + ':' + (c.returned || '') + ':' + (c.fp || ''); }).join('|'),
             d.later.length, d.gone.length, d.fyi.map(function (g) { return g.key + g.n; }).join(','), (V() && V2.isBusy && V2.isBusy()) ? 'b' : '',
             d.cards.map(function (c) { return V() && V2.errorOf ? V2.errorOf(c.id) : ''; }).join(''), LVL() ? LVL().sig() : '', INFO[S.key] || ''].join('#');
   }
@@ -187,9 +194,12 @@
   // الشاشات اللي تحت الشريط بتوصّل له بدل ما تكرّر أزراره.
   ST.scrollTo = function () {
     var el = S.el; if (!el) return;
+    ST.unfold();
     try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {}
     var z = el.querySelector('.v2z'); if (z) { z.classList.add('v2z-flash'); setTimeout(function () { z.classList.remove('v2z-flash'); }, 1800); }
   };
+  ST.fold = function (key) { if (!key || FOLDED[key]) return; FOLDED[key] = true; if (S.el && S.key === key) draw(); };
+  ST.unfold = function (key) { key = key || S.key; if (!FOLDED[key] || S.unfold[key]) return; S.unfold[key] = true; if (S.el && S.key === key) draw(); };
   ST.sig = function () { return currentSig(); };
   ST._state = S;
 })();
