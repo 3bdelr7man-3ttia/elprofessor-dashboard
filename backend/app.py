@@ -12292,6 +12292,36 @@ _GZ_CACHE = {}
 _GZ_LOCK = threading.Lock()
 
 
+_ASSET_VER = {}
+_ASSET_TAG_RE = re.compile(rb'(<(?:script|link)\b[^>]*?\b(?:src|href)=")([A-Za-z0-9_\-./]+\.(?:js|css))(")')
+
+
+def _asset_ver(static_dir):
+    """ختم النسخة = أحدث تعديل بين ملفات الواجهة (يتغيّر مع كل نشر). يُحسب مرّة لكل عملية."""
+    v = _ASSET_VER.get(static_dir)
+    if v is None:
+        latest = 0
+        for base, _dirs, files in os.walk(static_dir):
+            for name in files:
+                if name.endswith(('.js', '.css', '.html')):
+                    try:
+                        latest = max(latest, os.stat(os.path.join(base, name)).st_mtime_ns)
+                    except OSError:
+                        pass
+        v = '%x' % (latest // 1000000)
+        _ASSET_VER[static_dir] = v
+    return v
+
+
+def _stamp_assets(raw, ver):
+    """يضيف ‎?v=<الختم>‎ لروابط ‎<script src>‎ و‎<link href>‎ المحلية (بلا استعلام ولا مضيف) في index.html."""
+    def sub(m):
+        if m.group(2).startswith((b'/', b'.')) or b'//' in m.group(2):
+            return m.group(0)
+        return m.group(1) + m.group(2) + b'?v=' + ver.encode() + m.group(3)
+    return _ASSET_TAG_RE.sub(sub, raw)
+
+
 def _static_gz(static_dir, path):
     try:
         ext = os.path.splitext(path)[1].lower()
@@ -12303,17 +12333,25 @@ def _static_gz(static_dir, path):
         st = os.stat(full)
         if st.st_size < 1024:
             return send_from_directory(static_dir, path)
-        key = (full, st.st_mtime_ns, st.st_size)
+        is_index = os.path.basename(full) == 'index.html'
+        ver = _asset_ver(static_dir) if is_index else ''
+        key = (full, st.st_mtime_ns, st.st_size, ver)
         with _GZ_LOCK:
             hit = _GZ_CACHE.get(full)
             if not hit or hit[0] != key:
                 import gzip as _gzip
                 with open(full, 'rb') as fh:
-                    blob = _gzip.compress(fh.read(), compresslevel=6)
+                    raw = fh.read()
+                if is_index and ver:
+                    raw = _stamp_assets(raw, ver)
+                blob = _gzip.compress(raw, compresslevel=6)
                 hit = (key, blob)
                 _GZ_CACHE[full] = hit
-        etag = '"%x-%x-gz"' % (st.st_mtime_ns, st.st_size)
-        headers = {'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding', 'ETag': etag, 'Cache-Control': 'no-cache'}
+        etag = '"%x-%x-%s-gz"' % (st.st_mtime_ns, st.st_size, ver)
+        # ملف مطلوب بختم النسخة (?v=) لا يتغيّر محتواه تحت نفس الرابط ⇒ يُحفظ في المتصفح بلا إعادة سؤال (كانت ~٦٥ إعادة سؤال في كل تحديث).
+        stamped = (not is_index) and bool(request.args.get('v'))
+        headers = {'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding', 'ETag': etag,
+                   'Cache-Control': 'public, max-age=31536000, immutable' if stamped else 'no-cache'}
         if etag in (request.headers.get('If-None-Match') or ''):
             return Response(status=304, headers=headers)
         return Response(hit[1], mimetype=None, content_type=_GZ_TYPES[ext], headers=headers)

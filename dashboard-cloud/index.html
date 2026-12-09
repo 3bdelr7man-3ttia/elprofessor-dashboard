@@ -7985,8 +7985,13 @@ function v2LoadFlag(cb){
   function fin(on){if(done)return;done=true;if(on){try{v2Enable();}catch(e){window.V2_ON=false;}}cb(!!window.V2_ON);}
   try{EP.api('/v2/config').then(function(r){
     // D1-B: تذكّر آخر رد حاسم (مفتوح/مقفول) فيُخفى الشريط القديم من أول إطار في الفتحة الجاية. فشل أو تأخير = لا يُمسّ التذكّر.
-    try{if(r&&r.enabled===true)localStorage.setItem('ep_v2_shell','1');else localStorage.setItem('ep_v2_shell','0');}catch(e){}
-    fin(!!(r&&r.enabled===true));}).catch(function(){fin(mem);});}catch(e){fin(false);}
+    var on=!!(r&&r.enabled===true);
+    try{localStorage.setItem('ep_v2_shell',on?'1':'0');}catch(e){}
+    // فُتحت اللوحة الجديدة من التذكّر ثم ردّ الخادم ردًّا حاسمًا «مقفول» ⇒ نعيد التحميل على القديمة (نادر: المفتاح اتقفل من الخادم).
+    if(done&&mem&&!on){try{location.reload();}catch(e){}return;}
+    fin(on);}).catch(function(){fin(mem);});}catch(e){fin(false);}
+  // السرعة (المؤسس 2026-12-09): آخر رد حاسم «مفتوح» ⇒ اللوحة الجديدة تُفتح فورًا بلا انتظار /v2/config (كان يقف في طابور طلبات الإقلاع ~ثانيتين).
+  if(mem)fin(true);
   // R19 (المؤسس 2026-11-09: «كل ما بعمل ريفرش بتظهر الداشبورد القديمة»): الخادم بعامل واحد ومشغول بطلبات الإقلاع،
   // فـ/v2/config كان بيعدّي الـ٣ ثواني ⇒ رجوع للقديمة. دلوقتي التأخير/الفشل بيرجع لآخر رد حاسم متذكَّر (مش «مقفول» دايمًا).
   setTimeout(function(){fin(mem);},8000);
