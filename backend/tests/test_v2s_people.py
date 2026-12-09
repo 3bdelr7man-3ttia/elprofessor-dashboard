@@ -584,7 +584,7 @@ def test_every_write_path_exists_in_the_dashboard_api():
         assert p in API_JS, p
     # والمسارات نفسها بصيغة people.js
     for frag in ("'/pending-users/' + encodeURIComponent(id) + '/access'", "'/invites/' + encodeURIComponent(r.id) + '/reject'", "'/invites/' + encodeURIComponent(r.id) + '/revoke'",
-                 "'/waitlist/' + encodeURIComponent(w.id) + '/invite'", "'/platform-users/' + encodeURIComponent(u.id) + '/role'",
+                 "'/platform-users/' + encodeURIComponent(u.id) + '/role'",
                  "'/platform-users/' + encodeURIComponent(u.id) + '/plan'", "'/platform-users/' + encodeURIComponent(u.id) + '/tags'", "'/platform-users/' + encodeURIComponent(u.id) + '/flag-test'",
                  "'/platform-trainers/' + encodeURIComponent(u.id) + '/deactivate'", "'/users/' + encodeURIComponent(u.id) + '/purge'", "'/messages/' + encodeURIComponent(t.rid) + '/reply'",
                  "'/settings/founding'", "'/settings/invites'", "'/settings/invite-videos'"):
@@ -870,11 +870,11 @@ def test_no_dead_invite_create_or_reissue_action_is_left_in_the_v2_ui():
     assert 'target="_blank" rel="noopener"' in PEOPLE_JS.split('function platformInvitesLink')[1].split('\n')[0]
 
 
-def test_the_waitlist_screen_points_to_the_platform_and_keeps_one_honest_open_account_button():
+def test_the_waitlist_screen_points_to_the_platform_and_has_no_dead_invite_button():
+    # صفّ الانتظار العادي يردّ عليه الخادم ٤١٠؛ والزائر المسجّل له بطاقته وزرّه في قائمة الزوّار.
     scr = PEOPLE_JS.split('function waitlistScreen')[1].split('function joinScreen')[0]
-    assert 'الدعوة تُرسل من شاشة دعوات الخبراء في المنصة.' in scr and 'platformInvitesLink(' in scr and "'افتح الحساب'" in scr and 'أرسل دعوة' not in scr
-    ph = PEOPLE_JS.split('function phoneScreen')[1].split('function rejectInviteScreen')[0]
-    assert "'/waitlist/' + encodeURIComponent(w.id) + '/invite'" in ph and 'confirmScreen(' in ph and 'else closeSheet()' in ph
+    assert 'الدعوة تُرسل من شاشة دعوات الخبراء في المنصة.' in scr and 'platformInvitesLink(' in scr and 'أرسل دعوة' not in scr
+    assert 'phoneScreen' not in PEOPLE_JS and "/waitlist/' + encodeURIComponent" not in PEOPLE_JS
 
 
 def test_approving_an_invite_request_asks_first():

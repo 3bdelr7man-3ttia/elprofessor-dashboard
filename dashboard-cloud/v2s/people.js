@@ -623,8 +623,8 @@
     showScreen({ title: w.name || 'بلا اسم', build: function () {
       return { html: kvRows([['البريد', w.email, true], ['الهاتف', w.phone, true], ['الصفة', dash(w.roleLabel)], ['التخصص', dash(w.specialtyLabel)], ['البلد', dash(w.countryLabel)], ['سبب الطلب', w.note], ['التاريخ', w.at ? fmtWhen(w.at) : '']])
         + '<p class="v2pm-lead">الدعوة تُرسل من شاشة دعوات الخبراء في المنصة.</p>'
-        + acts(platformInvitesLink('v2p-btn1'), btn('v2pmInv', 'افتح الحساب'), btn('v2pmClose', 'إغلاق')),
-        wire: function (root) { q('#v2pmInv', root).onclick = function () { phoneScreen(w); }; q('#v2pmClose', root).onclick = closeSheet; } };
+        + acts(platformInvitesLink('v2p-btn1'), btn('v2pmClose', 'إغلاق')),
+        wire: function (root) { q('#v2pmClose', root).onclick = closeSheet; } };
     } });
   }
   function joinScreen(row) {
@@ -703,16 +703,6 @@
         q('#v2pmDone', root).onclick = closeSheet;
       } };
     } });
-  }
-  // الصفوف لا تُفرّق هنا بين زائر مسجّل وطلب عادي: الزر يفتح الحساب إن كان زائرًا مسجّلًا، وغير ذلك يردّ الخادم برسالته.
-  function phoneScreen(w) {
-    confirmScreen({ title: 'فتح الحساب', back: null, label: 'افتح الحساب',
-      lead: 'سيُفتح حساب ' + (w.name || 'صاحب الطلب') + ' مباشرة إن كان زائرًا مسجّلًا. غير ذلك تُرسل الدعوة من شاشة دعوات الخبراء في المنصة.',
-      run: function () { return PX.call({ path: '/waitlist/' + encodeURIComponent(w.id) + '/invite', body: { phone: String(w.phone || '') }, reload: ['waitlist', 'invites'] }); },
-      onOk: function (res) {
-        var r = res.data || {}, link = r.link || r.invite_url || (r.invite && (r.invite.link || r.invite.invite_url)) || '';
-        if (link) linkScreen(w.name, link, w.phone || ''); else closeSheet();
-      } });
   }
   function rejectInviteScreen(r, back) {
     confirmScreen({ title: 'رفض دعوة', lead: 'سيُرفض طلب دعوة ' + (r.name || 'صاحب الدعوة') + '. لن يعمل الرابط، ولن تُحسب من حصة الداعي.', back: back, label: 'ارفض الدعوة', danger: true,
@@ -1120,7 +1110,6 @@
     switch (name) {
       case 'visitor': return visitorScreen(pendingRowOf(r.apiId, r.personEmail), r);
       case 'waitlist': return waitlistScreen(r);
-      case 'phone': return phoneScreen(r);
       case 'join': return joinScreen(r);
       case 'reject_join': return rejectJoinScreen(r, null);
       case 'info_join': return infoJoinScreen(r, null);
