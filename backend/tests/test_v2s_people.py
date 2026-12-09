@@ -122,7 +122,8 @@ def inp(**kw):
 def test_the_people_tabs_match_the_spec_exactly():
     tabs = _node("console.log(JSON.stringify(L.sectionByKey('people').tabs.map(t=>[t.key,t.label,t.mod,t.st,!!t.hidden])))")
     # R24 م٢ (اتغيّر): «الناس» تاني قسم؛ أول تبويب «الناس» (القايمة)، و«الطلبات» بقت «قوائم الانتظار» (القرارات في شريط «محتاج قرارك»)
-    assert tabs == [['users', 'الناس', 'users', {}, False], ['pipeline', 'الدعوات', 'v2p_invites', {}, False], ['invites', 'قوائم الانتظار', 'invites', {}, False],
+    # إعادة التنظيم (المؤسس 2026-12-09): الكل · المدرّبون · الدعوات · الرسائل. «قوائم الانتظار» صارت فلتر «طلبوا دعوة» داخل الدعوات (اسم مستعار مخفي).
+    assert tabs == [['users', 'الكل', 'users', {}, False], ['trainers', 'المدرّبون', 'v2p_trainers', {}, False], ['pipeline', 'الدعوات', 'v2p_invites', {}, False],
                     ['messages', 'الرسائل', 'inbox', {'activeFilter': 't:messages'}, False], ['person', 'صفحة الشخص', 'v2person', {}, True]]
     sec = _node("console.log(JSON.stringify(L.sectionByKey('people')))")
     assert sec['label'] == 'الناس' and sec['img'] == 'people'
@@ -132,7 +133,7 @@ def test_the_people_tabs_match_the_spec_exactly():
 def test_old_links_and_addresses_still_land_where_they_did():
     r = _node("""console.log(JSON.stringify([L.routeFor('#invites'),L.routeFor('#users'),L.routeFor('#messages'),L.sectionFor('inbox',{activeFilter:'t:messages'}),
       L.sectionFor('v2p_invites'),L.routeFor('#s/people/pipeline'),L.parseSectionHash('#s/people/pipeline'),L.ALIASES]))""")
-    assert (r[0]['section'], r[0]['tab']) == ('people', 'invites')
+    assert (r[0]['section'], r[0]['tab']) == ('people', 'pipeline') and r[0]['st'] == {'v2pChip': 'asked'}
     assert (r[1]['section'], r[1]['tab']) == ('people', 'users')
     assert (r[2]['section'], r[2]['tab']) == ('people', 'messages') and r[2]['st'] == {'activeFilter': 't:messages'}
     assert (r[3]['section'], r[3]['tab']) == ('people', 'messages')
@@ -366,14 +367,14 @@ RAW = [U('1', 'سلمى', 's@x.test', plan='pro', phone='0100', seg='lawyer'), U
 def test_user_chip_counts_come_from_metrics_else_rows_and_never_guess_when_truncated():
     m = {'total': 120, 'members': 90, 'admins': 1, 'staff': 2, 'investors': 1, 'trainers_approved': 14, 'paid_plan': 20, 'signups_today': 3, 'signups_7d': 19}
     V = users(RAW, metrics=m, pending={'rows': [pu('p1', True)], 'count': 7})
-    assert [(c['key'], c['n']) for c in V['chips']] == [('all', 120), ('member', 90), ('trainer', 14), ('staff', 2), ('visitor', 7)]
-    assert [c['label'] for c in V['chips']] == ['الكل', 'أعضاء', 'مدرّبون', 'فريق العمل', 'زوّار']
-    assert [(r['key'], r['n']) for r in V['filterOptions']['roles']] == [('admin', 1), ('investor', 1), ('trainer_pending', None), ('test', None)]
+    assert [(c['key'], c['n']) for c in V['chips']] == [('all', 120), ('member', 90), ('visitor', 7)]
+    assert [c['label'] for c in V['chips']] == ['كل الحسابات', 'أعضاء', 'زوّار']
+    assert [(r['key'], r['n']) for r in V['filterOptions']['roles']] == [('admin', 1), ('staff', 2), ('investor', 1), ('trainer_pending', None), ('test', None)]
     assert V['truncated'] is True and V['total'] == 120
     V = users(RAW)                                                               # بلا أرقام وبلا اقتطاع ⇒ من الصفوف
-    assert [c['n'] for c in V['chips']][:4] == [6, 3, 1, 1] and V['truncated'] is False
+    assert [c['n'] for c in V['chips']][:2] == [6, 3] and V['truncated'] is False
     V = users(RAW, metrics={'total': 600})
-    assert [c['n'] for c in V['chips']][1:4] == [None, None, None]               # مقتطع بلا أرقام ⇒ بلا رقم
+    assert [c['n'] for c in V['chips']][1:2] == [None]                           # مقتطع بلا أرقام ⇒ بلا رقم
     assert 'غير متاح بعد' in V['head'] and V['head'].startswith('الحسابات ٦٠٠')
 
 
@@ -383,7 +384,7 @@ def test_the_visitor_chip_comes_from_the_pending_list_and_rows_carry_at_most_fou
     assert [r['id'] for r in V['rows']] == ['1'] and any(c['key'] == 'visitor' for c in V['rows'][0]['chips'])
     V = users(RAW)
     r3 = [r for r in V['rows'] if r['id'] == '3'][0]
-    assert len(r3['chips']) == 5 and r3['chips'][-1] == {'key': 'more', 'label': '+٢'} and sum(1 for c in r3['chips'] if c['key'] != 'more') == 4
+    assert len(r3['chips']) == 4 and r3['chips'][-1] == {'key': 'more', 'label': '+٣'} and sum(1 for c in r3['chips'] if c['key'] != 'more') == 3   # ٣ شارات كحد أقصى
     labels = lambda uid: [c['label'] for c in [r for r in V['rows'] if r['id'] == uid][0]['chips']]
     assert labels('4') == ['فريق العمل', 'موقوف'] and labels('5') == ['مستثمر', 'تجريبي'] and labels('6') == ['عضو', 'طلب مدرّب']
     assert [r for r in V['rows'] if r['id'] == '1'][0]['planText'] == 'احترافية'
@@ -409,7 +410,7 @@ def test_search_filters_sort_and_empty_states():
     V = users(RAW, q='لا يوجد أبدًا', searching=True)
     assert V['empty'] is None and V['searchLine'] == '…نبحث في كل الحسابات'
     V = users(RAW, q='x', searchFailed=True)
-    assert V['searchLine'] == 'تعذّر البحث في كل الحسابات الآن — النتائج من المعروض فقط'
+    assert V['searchLine'] == 'تعذّر البحث في كل الحسابات الآن، والنتائج من المعروض فقط'
     V = users(RAW, q='ليلى', searchExtra=[U('9', 'ليلى الجديدة', 'new@x.test'), U('5', 'ليلى', 'l@x.test')])
     assert sorted(r['id'] for r in V['rows']) == ['5', '9'] and [r for r in V['rows'] if r['id'] == '9'][0]['fromSearch'] is True
     V = users(RAW, limit=3)
@@ -568,7 +569,7 @@ def test_messages_head_line_uses_correct_counts_grammar():
 
 
 def test_the_visitor_reject_label_and_the_reason_wording():
-    assert 'سبب الرفض (اختياري) — يُحفظ على الطلب، فاكتب ما لا تمانع أن يقرأه صاحبه' in PEOPLE_JS
+    assert 'سبب الرفض (اختياري)، يُحفظ على الطلب، فاكتب ما لا تمانع أن يقرأه صاحبه' in PEOPLE_JS
     assert 'ولا يراه صاحبه' not in PEOPLE_JS and 'ولا يراه صاحبه' not in BLOCK
 
 
@@ -607,10 +608,10 @@ def test_no_native_dialogs_no_user_post_and_every_write_goes_through_the_one_doo
 
 
 def test_the_users_list_has_no_management_controls_only_the_person_page_opens_the_sheet():
-    start = PEOPLE_JS.index('function userRowHtml(')
+    start = PEOPLE_JS.index('function rowShell(')
     end = PEOPLE_JS.index('function usersBodyHtml(')
     row = PEOPLE_JS[start:end]
-    assert 'data-v2p-manage' not in row and 'إدارة' not in row and 'افتح صفحة الشخص' in row
+    assert 'data-v2p-manage' not in row and 'إدارة' not in row and 'افتح صفحة ' in row and '<button' not in row   # صف بلا أزرار، كله قابل للنقر
     assert PEOPLE_JS.count('data-v2p-manage') == 3        # manageBtn (زر + رسالة) + المستمع
     assert 'EP.createUser' not in PEOPLE_JS
 
@@ -899,3 +900,164 @@ def test_apply_from_is_shown_in_arabic_never_as_a_raw_key():
     out = subprocess.run([NODE, '-e', js], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == ['دعوة خبير', 'دعوة زميل', 'د. هالة', '', '']
     assert 'trFrom: applyFromLabel(ap)' in API_JS
+
+
+# ================================================================ ٩) إعادة تنظيم «الناس» (المؤسس 2026-12-09): الكل · المدرّبون · الدعوات
+D = 86400e3
+HAS_EM_DASH = re.compile('—')
+LATIN_DIGIT = re.compile('[0-9]')
+
+
+def trainers(exp, state='ready', strip=None):
+    return v2p('trainersView', exp, state, {'now': NOW, 'strip': strip or []})
+
+
+def invites_view(rows=None, launch=None, wlr=None, chip='all', inv_state='ready', launch_state='ready', wl_state='ready', strip=None, count=None, inv_missing=False):
+    rows = rows if rows is not None else []
+    inv_ = {'rows': rows, 'count': count if count is not None else len(rows), 'missing': inv_missing}
+    lrows = launch or []
+    ln = {'rows': lrows, 'byId': {r['id']: r for r in lrows}, 'missing': False}
+    w = {'rows': wlr or [], 'count': len(wlr or []), 'missing': False}
+    return v2p('invitesView', {'state': inv_state, 'data': inv_}, {'state': launch_state, 'data': ln}, {'state': wl_state, 'data': w},
+               {'chip': chip, 'now': NOW, 'strip': strip or []})
+
+
+@needs_node
+def test_trainers_rows_are_sorted_by_name_and_show_expertise_and_course_count_with_the_plural_helper():
+    exp = {'raw': [{'email': 'b@x.test', 'full_name': 'منى', 'expertise': ['civil'], 'courses_count': 3},
+                   {'email': 'a@x.test', 'full_name': 'أحمد', 'expertise': [], 'courses_count': 1},
+                   {'email': 'c@x.test', 'full_name': 'ياسر', 'expertise': ['جنائي'], 'courses_count': 11},
+                   {'email': 'd@x.test', 'full_name': 'هالة', 'expertise': ['tax'], 'courses_count': 2}]}
+    V = trainers(exp, strip=['c@x.test'])
+    names = [r['name'] for r in V['rows']]
+    assert names[0] == 'أحمد' and set(names) == {'أحمد', 'منى', 'ياسر', 'هالة'} and V['count'] == 4
+    by = {r['name']: r for r in V['rows']}
+    assert by['أحمد']['sub'] == 'بلا تخصص مسجّل، دورة واحدة'
+    assert by['منى']['sub'] == 'مدني وعقود، ٣ دورات'
+    assert by['ياسر']['sub'] == 'جنائي، ١١ دورة'
+    assert by['هالة']['sub'] == 'ضرائب، دورتان'
+    assert by['ياسر']['awaiting'] is True and by['منى']['awaiting'] is False
+
+
+@needs_node
+def test_trainers_states_loading_failed_and_empty_never_look_like_an_empty_list():
+    assert trainers(None, 'loading')['state'] == 'loading' and trainers(None, 'idle')['state'] == 'loading'
+    assert trainers(None, 'error')['state'] == 'failed'
+    V = trainers({'raw': []})
+    assert V['state'] == 'ready' and V['rows'] == [] and V['count'] == 0
+
+
+@needs_node
+def test_invite_status_mapping_follows_the_four_chips_and_the_stopped_group():
+    m = lambda stage, **kw: v2p('inviteStatusOf', inv('x', stage, **kw))
+    assert m('awaiting_approval', status='awaiting_approval') == 'await'
+    assert m('pending') == 'unopened'
+    assert [m(s) for s in ('opened', 'roles_chosen', 'pain_seen', 'exercised', 'declared')] == ['journey'] * 5
+    assert m('registered') == 'joined'
+    assert [m(s) for s in ('expired', 'revoked')] == ['stopped', 'stopped'] and m('pending', status='rejected') == 'stopped'
+
+
+@needs_node
+def test_invites_chip_counts_and_filters_and_group_links_are_not_people():
+    rows = [inv('a', 'awaiting_approval', status='awaiting_approval', hours=1), inv('b', 'pending', hours=2), inv('c', 'opened', hours=3), inv('d', 'registered', hours=4, email='d@x.test'),
+            inv('e', 'revoked', hours=5), inv('g', 'pending', hours=1, kind='launch_group')]
+    V = invites_view(rows, wlr=[wl('w1'), wl('w2'), wl('w3', status='invited')])
+    n = {c['key']: c['n'] for c in V['chips']}
+    assert [c['label'] for c in V['chips']] == ['كل الدعوات', 'طلبوا دعوة', 'في الطريق', 'انضمّ']
+    assert n == {'all': 6, 'asked': 2, 'journey': 3, 'joined': 1}          # الموقوفة خارج الأعداد، ورابط المجموعة ليس شخصًا، والمدعوة في القائمة بحالتها
+    assert [r['id'] for r in V['stopped']] == ['e'] and not any(r['id'] == 'g' for r in V['rows'] + V['stopped'])
+    assert {r['type'] for r in invites_view(rows, wlr=[wl('w1')], chip='asked')['rows']} == {'waitlist'}
+    assert [r['id'] for r in invites_view(rows, chip='joined')['rows']] == ['d']
+    assert sorted(r['id'] for r in invites_view(rows, chip='journey')['rows']) == ['a', 'b', 'c'] and invites_view(rows, chip='journey')['stopped'] == []
+
+
+@needs_node
+def test_invites_sort_awaiting_first_then_latest_activity_and_launch_data_enriches_the_rows():
+    rows = [inv('old', 'opened', hours=24 * 20), inv('new', 'pending', hours=2), inv('wait', 'awaiting_approval', status='awaiting_approval', hours=24 * 9), inv('mid', 'opened', hours=24 * 3, by='منى', uid='u1')]
+    launch = [{'id': 'old', 'lastActivity': ago(24 * 1), 'next': 'country', 'specialtyLabel': 'جنائي', 'inviterName': 'المؤسس', 'email': ''}]
+    V = invites_view(rows, launch=launch, wlr=[wl('w1', hours=30)])
+    assert [r['id'] for r in V['rows']] == ['wait', 'new', 'old', 'wl:w1', 'mid']
+    old = V['rows'][2]
+    assert old['line2'] == 'الداعي: أنت، جنائي' and old['line3'] == 'آخر خطوة: التخصص، منذ يوم' and old['late'] is False
+    mid = [r for r in V['rows'] if r['id'] == 'mid'][0]
+    assert mid['line2'] == 'الداعي: منى' and mid['statusLabel'] == 'في الطريق'
+    w = [r for r in V['rows'] if r['type'] == 'waitlist'][0]
+    assert (w['type'], w['statusLabel']) == ('waitlist', 'طلب دعوة') and w['line3'] == 'منذ يوم'
+
+
+@needs_node
+def test_invite_line3_goes_amber_after_seven_days_and_says_the_data_is_missing_when_there_is_no_time():
+    L3 = lambda st, step, ts: v2p('inviteLine3', st, step, ts, NOW)
+    assert L3('journey', 'المؤهلات', NOW - 3 * D) == {'text': 'آخر خطوة: المؤهلات، منذ ٣ أيام', 'late': False}
+    assert L3('journey', 'المؤهلات', NOW - 9 * D) == {'text': 'بلا حركة منذ ٩ أيام', 'late': True}
+    assert L3('unopened', 'أُرسلت الدعوة', NOW - 7 * D)['late'] is True
+    assert L3('joined', 'الانضمام', NOW - 30 * D)['late'] is False                       # المنضمّ لا ينبّه
+    assert L3('journey', 'x', None)['text'] == 'هذه البيانات غير متاحة بعد من المنصة'
+    assert [v2p('lastLaunchStep', k) for k in ('profile', 'specialty', 'ready', 'done', 'zzz')] == ['', 'بيانات الصفحة', 'المؤهلات', 'الختام', '']
+
+
+@needs_node
+def test_invites_states_loading_failed_missing_empty_partial_and_the_marker_for_the_strip():
+    assert invites_view(inv_state='loading')['state'] == 'loading' and invites_view(inv_state='error')['state'] == 'failed'
+    assert invites_view(inv_missing=True)['state'] == 'missing'
+    V = invites_view([])
+    assert V['state'] == 'ready' and V['empty'] is True and V['filterEmpty'] is False
+    assert invites_view([], chip='joined')['filterEmpty'] is True
+    V = invites_view([inv('a', 'pending', email='a@x.test')], count=250)
+    assert V['partial'] == {'shown': 1, 'total': 250}
+    assert invites_view([inv('a', 'pending', email='A@x.test')], strip=['a@x.test'])['rows'][0]['awaiting'] is True
+    V = invites_view([inv('a', 'pending')], wl_state='error')
+    assert V['wlProblem'] == 'failed' and [c['n'] for c in V['chips']][1] is None          # العدّ المجهول لا يتحوّل صفرًا
+
+
+@needs_node
+def test_alias_routing_waitlist_to_the_pipeline_filter_and_courses_trainers_to_people():
+    r = _node("""const f=h=>{const x=L.routeFor(h,{});return x?[x.section,x.tab,x.st||null]:null};
+      console.log(JSON.stringify([f('#s/people/invites'),f('#s/people/pipeline'),f('#s/courses/trainers'),f('#s/people/trainers'),f('#invites'),f('#s/courses/courses'),
+        L.sectionFor('team',{teamTab:'trainers'}),L.sectionFor('team',{teamTab:'experts'}),L.tabAlias('courses','trainers'),L.tabAlias('people','users')]))""")
+    assert r[0] == ['people', 'pipeline', {'v2pChip': 'asked'}]
+    assert r[1] == ['people', 'pipeline', {}] and r[3] == ['people', 'trainers', {}]
+    assert r[2] == ['people', 'trainers', {}]
+    assert r[4] == ['people', 'pipeline', {'v2pChip': 'asked'}]
+    assert r[5][:2] == ['courses', 'courses']
+    assert (r[6]['section'], r[6]['tab']) == ('people', 'trainers') and r[7]['section'] == 'files'
+    assert r[8] == {'section': 'people', 'tab': 'trainers'} and r[9] is None
+
+
+def test_the_three_list_tabs_share_one_row_anatomy_no_buttons_with_a_chevron_and_aria_label():
+    shell = PEOPLE_JS[PEOPLE_JS.index('function rowShell('):PEOPLE_JS.index('function userRowHtml(')]
+    assert 'role="link"' in shell and 'tabindex="0"' in shell and 'aria-label="افتح صفحة ' in shell and 'CHEV' in shell and 'v2p-chev' in PEOPLE_JS and '<button' not in shell
+    for fn, nxt in (('function inviteRowHtml(', 'function pipeInputs('), ('function drawTrainers(', 'function inviteRowHtml(')):
+        body = PEOPLE_JS[PEOPLE_JS.index(fn):PEOPLE_JS.index(nxt)]
+        assert 'rowShell(' in body and 'v2p-btn1' not in body.replace("platformInvitesLink('v2p-btn1 inline')", '')
+    assert 'مدرّب' in PEOPLE_JS and "k-await\">ينتظر قرارك" in PEOPLE_JS
+    assert 'repeat(2,minmax(0,1fr))' in PEOPLE_CSS and '1180px' in PEOPLE_CSS and '#EFE8DD' in PEOPLE_CSS
+    assert not re.search(r'font:\s*([89]\d\d)\s', PEOPLE_CSS.split('الشكل الجديد لصفوف')[1].split('الأوراق')[0])     # لا شيء أثقل من ٧٠٠ في الصفوف الجديدة
+
+
+@needs_node
+def test_new_visible_strings_have_no_em_dash_and_no_latin_digits_and_the_users_view_uses_the_spec_wording():
+    js = _node("""const o={usersState:'ready',now:%d,limit:50,q:'',chip:'all',filter:{},sort:'new',searchExtra:[]};
+      const out=[L.v2p.users([],Object.assign({},o,{usersState:'error'})),L.v2p.users([],o),L.v2p.users([{id:'1',email:'a@b.c',full_name:'س',role:'member'}],Object.assign({},o,{q:'zzz',searchFailed:true}))];
+      const exp={raw:[{email:'a@x.test',full_name:'أ',expertise:[],courses_count:12}]};
+      out.push(L.v2p.trainersView(exp,'ready',{now:%d,strip:[]}));
+      const rows=[{id:'1',name:'ن',email:'',status:'pending',stage:'pending',at:%d,invitedByLabel:'المؤسس',invitedByUserId:'',generation:1,rolesLabel:'—',specialtyLabel:'—'}];
+      out.push(L.v2p.invitesView({state:'ready',data:{rows:rows,count:1}},{state:'ready',data:{rows:[],byId:{}}},{state:'ready',data:{rows:[{id:'w',name:'و',status:'new',at:%d,roleLabel:'محامٍ',specialtyLabel:'مدني'}]}},{chip:'all',now:%d}));
+      console.log(JSON.stringify(out));""" % (NOW, NOW, NOW - 2 * D, NOW - D, NOW))
+    text = json.dumps(js, ensure_ascii=False)
+    shown = re.findall(r'"(?:line2|line3|sub|statusLabel|label|searchLine|text|hint)":\s*"([^"]*)"', text)
+    assert shown
+    for t in shown:
+        assert not HAS_EM_DASH.search(t), t
+        assert not LATIN_DIGIT.search(t), t
+    assert [c['label'] for c in js[1]['chips']] == ['كل الحسابات', 'أعضاء', 'زوّار']
+    # النصوص الثابتة في الواجهة للأقسام الجديدة
+    block = PEOPLE_JS[PEOPLE_JS.index('function drawTrainers('):PEOPLE_JS.index('الدخول والرسم والتحديث')]
+    for t in re.findall(r"'([^'\n]*[؀-ۿ][^'\n]*)'", block):
+        assert not HAS_EM_DASH.search(t), t
+    for want in ('المدرّبون والخبراء المتعاقدون', 'لا مدرّبين متعاقدين بعد', 'يظهر المدرّب هنا بعد قبول طلب انضمامه.', 'تعذّر جلب المدرّبين الآن، فلا تعتبر القائمة فارغة.',
+                 'تعذّر جلب الدعوات، فلا تعتبر الشاشة فارغة.', 'لا توجد دعوات في القائمة', 'الدعوات تُرسل من شاشة دعوات الخبراء في المنصة.', 'لا دعوات في هذه الحالة', 'دعوات توقّفت (',
+                 'افتح دعوات الخبراء ↗', 'إعدادات الدعوة', '…جارٍ الجلب'):
+        assert want in PEOPLE_JS, want
+    for want in ('تعذّر جلب الحسابات الآن، فلا تعتبر القائمة فارغة.', '…جارٍ جلب الحسابات', 'اكتب في البحث للوصول إلى الباقي'):
+        assert want in PEOPLE_JS, want

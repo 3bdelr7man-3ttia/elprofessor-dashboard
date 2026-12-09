@@ -5305,6 +5305,20 @@ def invites_list():
                            params={'limit': max(1, min(500, limit))})
 
 
+@app.route('/api/launch-invitees', methods=['GET'])
+@token_required
+@roles_required('admin', 'employee')   # قراءة فقط؛ أسماء وبريد وآخر نشاط
+def launch_invitees_list():
+    """دعوات «رحلة الخبير» (مؤسس · زميل · رابط مجموعة) مع تقدّم كل مدعوّ: ثنّي رفيع فوق `/api/bridge/launch/invitees`
+    (موجود على المنصة). شاشة «الدعوات» تقرأ منه الداعي والتخصص وآخر نشاط. بلا رأيٍ يُضاف وبلا كتابة."""
+    try:
+        limit = int(request.args.get('limit') or 200)
+    except (TypeError, ValueError):
+        limit = 200
+    return _platform_proxy('GET', '/api/bridge/launch/invitees',
+                           params={'limit': max(1, min(500, limit))})
+
+
 # F-001: أرقام عربية-هندية ⇒ ASCII قبل عدّ الخانات (نفس ترجمة المنصة). ⛔ مش `_AR_DIGITS`
 # اللي تحت في الملف — دي بتترجم في الاتجاه المعاكس (ASCII ⇒ عربي) للعرض.
 _INVITE_AR_DIGITS = str.maketrans('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'

@@ -1,5 +1,5 @@
 /* ============================================================================
- * v2s/people.js — «الناس والدعوات» بالشكل النهائي: الطلبات (من ينتظر الدخول) · الدعوات (خط الرحلة) · المستخدمون (قائمة بحث) · الرسائل (تذاكر).
+ * v2s/people.js — «الناس»: الكل (قائمة حسابات بحث) · المدرّبون · الدعوات (طلبوا دعوة وفي الطريق وانضمّ) · الرسائل (تذاكر). ⛔ القرارات في شريط «محتاج قرارك» وحده، والصفوف هنا للقراية وفتح الشخص.
  * ⛔ لا منطق عمل هنا: التصنيف والأعداد وسطور العقل والنصوص من `V2L.v2p` (نقي في v2-logic.js)، والكتابة كلها بنفس مسارات الداشبورد القديمة
  *   (`PX.call` أو `EP.decideInboxItem` أو `EP.resolveInboxItem`). ⛔ لا `prompt` ولا `confirm` ولا `alert`: كل كتابة لها ورقة تأكيدها.
  * ⛔ المفتاح مقفول افتراضيًا: الملف بيتحمّل دايمًا لكنه ما بيرسم شيئًا إلا لو index.html نادى `V2SECT.people.render` (وده ما بيحصل إلا والغلاف
@@ -12,15 +12,15 @@
   if (!L || !L.v2p) return;
   var P = L.v2p, U = L.util, NA = L.NA;
   var PX = {};
-  var KEYS = { requests: ['inbox', 'invites', 'waitlist', 'pendingUsers', 'inviteSettings', 'users'], pipeline: ['invites', 'inviteSettings'],
+  var KEYS = { pipeline: ['invites', 'launchInvitees', 'waitlist', 'inviteSettings'], trainers: ['experts'],
                users: ['users', 'dashboard', 'pendingUsers', 'packages'], messages: ['messages', 'inbox'] };
-  var SESSION_AR = 'انتهت الجلسة — سجّل الدخول من جديد ثم جرّب';
-  var NO_REPLY_AR = 'ما وصلنا رد — حدّث الصفحة وانظر ما حدث قبل أن تضغط مرة أخرى';
+  var SESSION_AR = 'انتهت الجلسة، سجّل الدخول من جديد ثم جرّب';
+  var NO_REPLY_AR = 'ما وصلنا رد، حدّث الصفحة وانظر ما حدث قبل أن تضغط مرة أخرى';
   var FAIL_AR = 'تعذّر تنفيذ العملية';
   var S = {
     view: null, mod: '', tab: '', sig: '', poll: null, minute: null, seen: {}, items: {},
     busy: {}, err: {}, done: {}, sent: {}, expanded: {}, laterOpen: false,
-    col: { requests: '', pipeline: '', messages: '' }, picked: { requests: false, pipeline: false, messages: false },
+    col: { messages: '' }, picked: { messages: false }, pipe: { chip: 'all', next: null, stoppedOpen: false },
     inviter: 'all', own: { chat: { state: 'idle', rows: null, seq: 0 }, follow: { state: 'idle', rows: null, seq: 0 } },
     users: { q: '', chip: 'all', filter: { role: null, seg: null }, sort: 'new', limit: 50, extra: [], searching: false, searchFailed: false, seq: 0, timer: null },
     sheet: null, sheetWas: false, reqEmail: {}
@@ -42,11 +42,11 @@
 
   function owns(mod) {
     if (!(window.V2SHELL && window.V2SHELL.on)) return false;
-    if (mod === 'invites' || mod === 'users' || mod === 'v2p_invites') return true;
+    if (mod === 'invites' || mod === 'users' || mod === 'v2p_invites' || mod === 'v2p_trainers') return true;
     if (mod === 'inbox') { var st = host().state ? host().state() : null; return !!(st && st.section === 'people' && st.tab === 'messages'); }
     return false;
   }
-  function tabOfMod(mod) { return mod === 'invites' ? 'requests' : mod === 'v2p_invites' ? 'pipeline' : mod === 'users' ? 'users' : 'messages'; }
+  function tabOfMod(mod) { return (mod === 'invites' || mod === 'v2p_invites') ? 'pipeline' : mod === 'v2p_trainers' ? 'trainers' : mod === 'users' ? 'users' : 'messages'; }
 
   // ------------------------------------------------------------------ مصادر الداشبورد (قراءة فقط)
   function stateOf(k) { var E = ep(); return (E && E.state && E.state[k]) || 'idle'; }
@@ -102,15 +102,6 @@
   function resErr(res) { return window.V2 && V2.plainError ? V2.plainError(res) : ((res && res.error) || FAIL_AR); }
 
   // ------------------------------------------------------------------ مدخلات الدوال النقية
-  function reqInputs() {
-    var D = (dataOf('users') && dataOf('users').raw) ? dataOf('users').raw : null;
-    return {
-      inbox: eff('inbox') === 'ready' ? (window.INBOX || []) : null, inboxState: eff('inbox'), failed: (window.INBOX_FAILED || []).slice(), trunc: (window.INBOX_TRUNCATED || []).slice(),
-      invites: readyData('invites'), invitesState: eff('invites'), waitlist: readyData('waitlist'), waitlistState: eff('waitlist'),
-      pending: readyData('pendingUsers'), pendingState: eff('pendingUsers'), settings: readyData('inviteSettings'),
-      userEmails: (D && eff('users') === 'ready') ? D.map(function (u) { return String(u.email || '').toLowerCase(); }) : null
-    };
-  }
   function usersInputs() {
     var E = ep(), U0 = S.users;
     var m = E && E.data && E.data.metrics && E.data.metrics.raw && E.data.metrics.raw.customers ? E.data.metrics.raw.customers : null;
@@ -131,13 +122,13 @@
   }
   // الدعوات الجديدة تُرسل من شاشة «دعوات الخبراء» في المنصة، لا من هنا.
   var PLATFORM_INVITES_URL = 'https://app.elprofessor.net/#launch-admin';
-  function platformInvitesLink(cls) { return '<a class="' + cls + '" href="' + PLATFORM_INVITES_URL + '" target="_blank" rel="noopener">افتح دعوات الخبراء</a>'; }
+  function platformInvitesLink(cls) { return '<a class="' + cls + '" href="' + PLATFORM_INVITES_URL + '" target="_blank" rel="noopener">افتح دعوات الخبراء ↗</a>'; }
   function emptyCard(title, extra) {
     return '<div class="v2p-empty"><img src="' + img('people') + '" alt=""><b>' + esc(title) + '</b>' + (extra || '') + '</div>';
   }
   function warnStrips(failed, partial) {
     var out = '';
-    if (failed && failed.length) out += '<div class="v2p-warn" role="status">تعذّر جلب: ' + esc(failed.join('، ')) + ' — القائمة ناقصة وليس معناه أنه لا شيء ينتظرك</div>';
+    if (failed && failed.length) out += '<div class="v2p-warn" role="status">تعذّر جلب: ' + esc(failed.join('، ')) + '، القائمة ناقصة وليس معناه أنه لا شيء ينتظرك</div>';
     (partial || []).forEach(function (t) { out += '<div class="v2p-warn" role="status">' + esc(t) + '</div>'; });
     return out;
   }
@@ -214,7 +205,7 @@
     if (c.state === 'loading') body = skeleton() + skeleton() + '<p class="v2p-none">…جارٍ الجلب</p>';
     else if (c.state === 'failed') {
       var labs = (c.retry && c.retry.length ? c.retry.map(function (r) { return r.label; }) : [c.label]).join(' و');
-      body = '<p class="v2p-none">تعذّر جلب ' + esc(labs) + ' — لا تعتبر العمود فارغًا.</p>'
+      body = '<p class="v2p-none">تعذّر جلب ' + esc(labs) + '، لا تعتبر العمود فارغًا.</p>'
         + (c.retry && c.retry.length ? c.retry.map(function (r) { return '<button type="button" class="v2p-btn2" data-a="retry" data-key="' + esc(r.key) + '">أعد المحاولة</button>'; }).join('') : '');
     } else if (c.state === 'missing') body = '<p class="v2p-none">هذه البيانات غير متاحة بعد من المنصة</p>';
     else {
@@ -226,9 +217,9 @@
       if (!expanded && totalN > Math.min(c.items.length, shown)) list += '<button type="button" class="v2p-btn2 v2p-all" data-a="expand" data-k="' + tabKey + ':' + key + '">اعرض الكل (' + esc(ar(totalN)) + ')</button>';
       body = list;
       if (c.state === 'mixed') (c.retry || []).forEach(function (r) {
-        body += '<p class="v2p-miss">' + (r.missing ? 'قائمة الانتظار غير متاحة بعد من المنصة' : 'تعذّر جلب ' + esc(r.label)) + (r.missing ? '' : ' — <button type="button" class="v2p-link" data-a="retry" data-key="' + esc(r.key) + '">أعد المحاولة</button>') + '</p>';
+        body += '<p class="v2p-miss">' + (r.missing ? 'قائمة الانتظار غير متاحة بعد من المنصة' : 'تعذّر جلب ' + esc(r.label)) + (r.missing ? '' : '، <button type="button" class="v2p-link" data-a="retry" data-key="' + esc(r.key) + '">أعد المحاولة</button>') + '</p>';
       });
-      if (c.partial) body += '<p class="v2p-miss">معروض جزء فقط — القائمة ناقصة</p>';
+      if (c.partial) body += '<p class="v2p-miss">معروض جزء فقط، القائمة ناقصة</p>';
     }
     return '<section class="v2p-col tone-' + esc(c.tone || 'wait') + (opts.active ? ' on' : '') + (opts.dim ? ' dim' : '') + '" data-col="' + key + '" aria-label="' + esc(c.label) + '"><header class="v2p-ch"><b>' + esc(c.label)
       + '</b><span class="v2p-n">' + esc(c.countText != null ? c.countText : (c.count == null ? '—' : ar(c.count))) + '</span></header><div class="v2p-list">' + body + '</div></section>';
@@ -240,93 +231,6 @@
     }
     S.col[tab] = a; return a;
   }
-  // R24 م٢: «قوائم الانتظار» — قائمة الانتظار من الموقع + «سجّلوا ولم يطلبوا». ⛔ مفيش هنا قرارات الدخول والانضمام (زائر · دعوة · مدرّب ·
-  // خدمة · مؤسس · هوية): كلها بطاقة واحدة لكل شخص في شريط «محتاج قرارك» فوق (الشريط المشترك)، فمفيش قرار مكرّر في شاشتين.
-  function drawRequests(v) {
-    var R = S.req = P.requests(reqInputs(), now());
-    var wlItems = (R.cols.visitors.items || []).filter(function (t) { return t.kind === 'waitlist'; });
-    var wst = eff('waitlist');
-    var head = '<div class="v2p-top"><button type="button" class="v2p-btn2" data-a="refresh">حدّث</button></div>';
-    var body;
-    if (wst === 'idle' || wst === 'loading') body = skeleton() + skeleton() + '<p class="v2p-none">…جارٍ الجلب</p>';
-    else if (wst === 'error') body = '<p class="v2p-none">تعذّر جلب قائمة الانتظار — لا تعتبرها فاضية.</p><button type="button" class="v2p-btn2" data-a="retry" data-key="waitlist">أعد المحاولة</button>';
-    else if (R.cols.visitors.retry && R.cols.visitors.retry.some(function (r) { return r.key === 'waitlist' && r.missing; })) body = '<p class="v2p-none">قائمة الانتظار غير متاحة بعد من المنصة</p>';
-    else {
-      var expanded = !!S.expanded['requests:waitlist'], shown = expanded ? wlItems.length : 6;
-      body = '<section class="v2p-col tone-wait on" data-col="waitlist" aria-label="قائمة الانتظار"><header class="v2p-ch"><b>من قائمة الانتظار</b><span class="v2p-n">' + esc(ar(wlItems.length)) + '</span></header><div class="v2p-list">'
-        + (wlItems.length ? wlItems.slice(0, shown).map(function (t) { return ticketHtml(t, 'wait'); }).join('') : '<p class="v2p-none">قائمة الانتظار فاضية</p>')
-        + (!expanded && wlItems.length > shown ? '<button type="button" class="v2p-btn2 v2p-all" data-a="expand" data-k="requests:waitlist">اعرض الكل (' + esc(ar(wlItems.length)) + ')</button>' : '') + '</div></section>';
-    }
-    v.innerHTML = '<div class="v2p" data-tab="requests">' + head + body + laterHtml(R.later) + '</div>';
-  }
-  function laterHtml(L2) {
-    if (L2.state === 'loading') return '';
-    var title = 'سجّلوا ولم يطلبوا الفتح بعد';
-    if (L2.state !== 'ready') return '<section class="v2p-later"><div class="v2p-lh"><b>' + title + '</b></div><p class="v2p-none">' + (L2.state === 'missing' ? 'هذه البيانات غير متاحة بعد من المنصة' : 'تعذّر جلب هذه القائمة — أعد المحاولة') + '</p>'
-      + (L2.state === 'failed' ? '<button type="button" class="v2p-btn2" data-a="retry" data-key="pendingUsers">أعد المحاولة</button>' : '') + '</section>';
-    var open = S.laterOpen;
-    var cnt = '(' + ar(L2.rows.length) + ')' + (L2.total != null && L2.total > L2.rows.length ? '، معروض ' + ar(L2.shown) + ' من ' + ar(L2.total) : '');
-    var h = '<section class="v2p-later"><button type="button" class="v2p-lh" data-a="later" aria-expanded="' + open + '"><b>' + title + ' ' + esc(cnt) + '</b><span class="v2p-caret" aria-hidden="true">' + (open ? '▴' : '▾') + '</span></button>';
-    if (open) {
-      h += L2.rows.length ? '<ul class="v2p-lrows">' + L2.rows.map(function (r) {
-        return '<li class="v2p-lrow" data-id="' + esc(r.id) + '"><div class="v2p-lid"><b>' + personLink(r.name, r.email) + '</b>' + (r.rejected ? '<span class="v2p-chip2 red">رُفض طلب سابق</span>' : '')
-          + '<span class="v2p-em">' + esc(r.email) + '</span><span class="v2p-mute">' + esc([r.signedText, r.lastText, r.aiText].filter(Boolean).join('، ')) + '</span></div>'
-          + '<div class="v2p-lacts"><button type="button" class="v2p-btn2" data-a="later-open" data-id="' + esc(r.id) + '">افتح المنصة</button><button type="button" class="v2p-btn3" data-a="later-del" data-id="' + esc(r.id) + '">احذف نهائيًا</button></div></li>';
-      }).join('') + '</ul>' : '<p class="v2p-none">لا أحد هنا الآن</p>';
-    }
-    return h + '</section>';
-  }
-
-  // ------------------------------------------------------------------ لوحة الدعوات
-  function numCard(cls, title, value, notes, link) {
-    var na = value == null;
-    return '<div class="v2p-num ' + cls + (na ? ' na' : '') + '"><h3>' + esc(title) + '</h3><div class="v2p-big' + (na ? ' na' : '') + '">' + (na ? NA : esc(ar(value))) + '</div>'
-      + notes.map(function (n) { return n ? '<p class="v2p-note">' + esc(n) + '</p>' : ''; }).join('') + (link || '') + '</div>';
-  }
-  var PIPE_ORDER = ['waiting', 'journey', 'joined', 'stopped'];
-  var PIPE_DEF = { waiting: ['لم تُفتح بعد', 'تنتظر', 'wait'], journey: ['في الطريق', 'في الطريق', 'ink'], joined: ['انضمّ — آخر ٧ أيام', 'انضمّ', 'ok'], stopped: ['توقّفت', 'توقّفت', 'late'] };
-  function drawPipeline(v) {
-    var inv = readyData('invites'), st = eff('invites');
-    var PL = S.pl = P.pipeline(inv, st, now(), S.inviter);
-    PIPE_ORDER.forEach(function (k) { var c = PL.cols[k]; c.label = PIPE_DEF[k][0]; c.short = PIPE_DEF[k][1]; c.tone = PIPE_DEF[k][2]; c.count = c.total;
-      // عمود «انضمّ — آخر ٧ أيام»: الرقم على الشارة هو ما يظهر فعلًا (آخر ٧ أيام)، والعدد الكلي داخل «اعرض الكل» فقط.
-      if (k === 'joined' && PL.state === 'ready' && !S.expanded['pipeline:joined']) c.count = c.items.length;
-      c.countText = PL.state === 'ready' ? ar(c.count) : (PL.state === 'loading' ? '…' : '—'); });
-    var brain = PL.state === 'ready' ? PL.brain : [PL.state === 'loading' ? '…جارٍ الجلب' : NA];
-    var head = '<div class="v2p-top"><div class="v2p-brain tall">' + BRAIN + '<div class="v2p-bl">' + brain.map(function (l, i) { return '<span' + (i ? ' class="s"' : '') + '>' + esc(l) + '</span>'; }).join('') + '</div></div>'
-      + '<div class="v2p-topacts">' + platformInvitesLink('v2p-btn1 inline') + '<button type="button" class="v2p-gear" data-a="settings" aria-label="إعدادات الدعوة" title="إعدادات الدعوة">' + GEAR + '</button></div></div>';
-    var sub = PL.partial ? ' (من آخر ' + ar(PL.partial.shown) + ' دعوة)' : '';
-    var steps = PL.steps.map(function (s2) { return s2.label + ' ' + (s2.n == null ? NA : ar(s2.n)); }).join('، ');
-    var awaitingLink = '<a class="v2p-lnk" href="' + esc('#s/people/invites') + '" data-a="goto-requests">افتح الطلبات</a>';
-    var cards = '<div class="v2p-nums">'
-      + numCard('k-sent', 'أُرسلت', PL.cards.sent, [sub])
-      + numCard('k-open', 'فُتحت', PL.cards.opened, [PL.pct.opened, steps])
-      + numCard('k-join', 'انضمّ', PL.cards.joined, [PL.pct.joined])
-      + numCard('k-wait', 'تنتظر موافقتك', PL.cards.awaiting, [], PL.cards.awaiting ? awaitingLink : '') + '</div>';
-    var strips = '';
-    if (PL.partial) strips += '<div class="v2p-warn" role="status">معروض ' + esc(ar(PL.partial.shown)) + ' من ' + esc(ar(PL.partial.total)) + ' — الأعداد من المعروض فقط</div>';
-    if (PL.state === 'failed') strips += '<div class="v2p-warn" role="status">تعذّر جلب: الدعوات — القائمة ناقصة وليس معناه أنه لا شيء</div>';
-    var body;
-    if (PL.state === 'ready' && (inv.rows || []).length === 0) {
-      body = emptyCard('لا توجد دعوات في القائمة', '<p class="v2p-none">الدعوات تُرسل من شاشة دعوات الخبراء في المنصة.</p>' + platformInvitesLink('v2p-btn1 inline'));
-    } else if (PL.state === 'loading') {
-      body = '<div class="v2p-cols cols4">' + PIPE_ORDER.map(function (k) { return colHtml(k, Object.assign({}, PL.cols[k], { state: 'loading' }), 'pipeline', 'wait', ''); }).join('') + '</div>';
-    } else if (PL.state !== 'ready') {
-      var m = PL.state === 'missing' ? '<p class="v2p-none">هذه البيانات غير متاحة بعد من المنصة</p>' : '<p class="v2p-none">تعذّر جلب الدعوات — لا تعتبر الشاشة فارغة.</p><button type="button" class="v2p-btn2" data-a="retry" data-key="invites">أعد المحاولة</button>';
-      body = '<div class="v2p-empty"><b>الدعوات: ' + NA + '</b>' + m + '</div>';
-    } else {
-      var active = pickActive('pipeline', PL.cols, PIPE_ORDER);
-      var sel = '<div class="v2p-filter"><label for="v2pinv">الداعي</label><select id="v2pinv" data-a="inviter">' + PL.inviters.map(function (i2) {
-        return '<option value="' + esc(i2.key) + '"' + (i2.key === (S.inviter || 'all') ? ' selected' : '') + '>' + esc(i2.label) + '</option>'; }).join('') + '</select><span class="v2p-mute">الأرقام أعلاه لكل الدعوات</span></div>';
-      body = sel + segHtml(PL.cols, PIPE_ORDER, active, '') + '<div class="v2p-cols cols4">' + PIPE_ORDER.map(function (k) {
-        var c = PL.cols[k], expJ = k === 'joined' && S.expanded['pipeline:joined'];
-        return colHtml(k, { state: 'ready', items: expJ ? c.all : c.items, tone: c.tone, label: c.label, countText: c.countText, count: c.count, partial: false }, 'pipeline', c.tone === 'late' ? 'late' : c.tone, 'لا شيء هنا الآن',
-          { active: k === active, shown: c.shown, total: c.total, dim: k === 'joined' || k === 'stopped' });
-      }).join('') + '</div>';
-    }
-    v.innerHTML = '<div class="v2p" data-tab="pipeline">' + head + strips + (PL.state === 'ready' && (inv.rows || []).length === 0 ? '' : cards) + body + '</div>';
-  }
-
   // ------------------------------------------------------------------ لوحة الرسائل
   var MSG_ORDER = ['site', 'chat', 'follow'];
   function msgTicket(t) {
@@ -389,26 +293,33 @@
     var act = UV.activeFilters.map(function (a) { return '<button type="button" class="v2p-xchip" data-a="unfilter" data-k="' + a.key + '">× ' + esc(a.label) + '</button>'; }).join('');
     return '<div class="v2p-chips" role="group" aria-label="تصنيف الحسابات">' + chips + filt + '</div>' + (act ? '<div class="v2p-xrow">' + act + '</div>' : '');
   }
+  // ------------------------------------------------------------------ صفوف القوائم الثلاث (الكل · المدرّبون · الدعوات): صف واحد كله قابل للنقر، بلا أزرار
+  var CHEV = '<svg viewBox="0 0 24 24" class="v2p-chev" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  var WAIT_CHIP = '<span class="v2p-ch2 k-await">ينتظر قرارك</span>';
+  function stripEmails() { return Object.keys(stripCards()); }
+  // row = {attr: 'data-a="..." data-...', name, initial, chips: html, lines: [html], off}
+  function rowShell(o) {
+    return '<article class="v2p-u' + (o.off ? ' off' : '') + '" role="link" tabindex="0" ' + o.attr + ' aria-label="افتح صفحة ' + esc(o.name) + '">'
+      + '<span class="v2p-av" aria-hidden="true">' + U.avatarMark(o.initial) + '</span><div class="v2p-uid"><div class="v2p-l1"><h3>' + esc(o.name) + '</h3>' + (o.chips || '') + '</div>'
+      + o.lines.join('') + '</div>' + CHEV + '</article>';
+  }
   function userRowHtml(u) {
     S.items['user:' + u.id] = u;
     var hasReq = !!stripCards()[String(u.email || '').toLowerCase()];
-    var chips = u.chips.map(function (c) { return '<span class="v2p-ch2 k-' + esc(c.key) + (c.gold ? ' gold' : '') + '">' + esc(c.label) + '</span>'; }).join('');
-    return '<article class="v2p-u' + (u.active ? '' : ' off') + '" data-a="person" data-email="' + esc(u.email) + '"><span class="v2p-av" aria-hidden="true">' + U.avatarMark(u.initial) + '</span><div class="v2p-uid">'
-      + '<h3>' + personLink(u.name, u.email) + '</h3><div class="v2p-uch">' + chips + '</div><p class="v2p-em">' + esc(u.email) + '</p>'
-      + '<p class="v2p-um">' + esc(u.planText + ' · انضمّ ' + u.joinedText + ' · آخر دخول ' + u.lastText) + (u.fromSearch ? ' · من البحث' : '') + '</p></div>'
-      + '<div class="v2p-uacts">' + (hasReq ? '<button type="button" class="v2p-btn3" data-a="tostrip" data-email="' + esc(u.email) + '">فيه طلب في «محتاج قرارك» ↑</button>' : '')
-      + '<button type="button" class="v2p-btn2" data-a="person" data-email="' + esc(u.email) + '">افتح صفحة الشخص</button></div></article>';
+    var chips = u.chips.map(function (c) { return '<span class="v2p-ch2 k-' + esc(c.key) + (c.gold ? ' gold' : '') + '">' + esc(c.label) + '</span>'; }).join('') + (hasReq ? WAIT_CHIP : '');
+    return rowShell({ attr: 'data-a="person" data-email="' + esc(u.email) + '"', name: u.name, initial: u.initial, chips: chips, off: !u.active,
+      lines: ['<p class="v2p-em" dir="ltr">' + esc(u.email) + '</p>'] });
   }
   function usersBodyHtml(UV) {
-    if (UV.state === 'loading') return '<div class="v2p-list one">' + skeleton() + skeleton() + skeleton() + '</div><p class="v2p-none">…جارٍ جلب الحسابات</p>';
-    if (UV.state === 'failed') return '<div class="v2p-empty"><b>الحسابات: ' + NA + '</b><p class="v2p-none">تعذّر الوصول إلى هذه البيانات الآن، فلا تعتبر الشاشة فارغة.</p><button type="button" class="v2p-btn2" data-a="retry" data-key="users">أعد المحاولة</button></div>';
+    if (UV.state === 'loading') return '<div class="v2p-list rows">' + skeleton() + skeleton() + skeleton() + '</div><p class="v2p-none">…جارٍ جلب الحسابات</p>';
+    if (UV.state === 'failed') return '<div class="v2p-empty"><b>الحسابات: ' + NA + '</b><p class="v2p-none">تعذّر جلب الحسابات الآن، فلا تعتبر القائمة فارغة.</p><button type="button" class="v2p-btn2" data-a="retry" data-key="users">أعد المحاولة</button></div>';
     if (UV.state === 'empty') return emptyCard('لا حسابات بعد');
     var h = chipRowHtml(UV);
     // «زوّار» و«طلبات مدرّب» هنا فلاتر للقراية: القرار نفسه في بطاقات «محتاج قرارك» فوق.
-    if (S.users.chip === 'visitor' || S.users.filter.role === 'trainer_pending') h += '<p class="v2p-fine">دي فلتر للقراية بس — قرارات الدخول والانضمام في بطاقات «محتاج قرارك» فوق، <button type="button" class="v2p-link" data-a="goto-requests">روح للبطاقات</button></p>';
+    if (S.users.chip === 'visitor' || S.users.filter.role === 'trainer_pending') h += '<p class="v2p-fine">هذا الفلتر للقراءة فقط، وقرارات الدخول والانضمام في بطاقات «محتاج قرارك» فوق. <button type="button" class="v2p-link" data-a="goto-requests">اذهب إلى البطاقات</button></p>';
     if (UV.empty) h += '<div class="v2p-empty small"><b>' + esc(UV.empty.text) + '</b>' + (UV.empty.hint ? '<p class="v2p-none">' + esc(UV.empty.hint) + '</p>' : '') + '</div>';
-    else h += '<div class="v2p-list one">' + UV.rows.map(userRowHtml).join('') + '</div>' + (UV.more ? '<button type="button" class="v2p-btn2 v2p-all" data-a="more-users">اعرض ' + esc(ar(UV.more)) + ' أخرى</button>' : '');
-    if (UV.truncated && UV.total != null) h += '<p class="v2p-fine">معروض ' + esc(ar(S.rawN || 0)) + ' من ' + esc(ar(UV.total)) + ' — اكتب في البحث للوصول إلى الباقي</p>';
+    else h += '<div class="v2p-list rows">' + UV.rows.map(userRowHtml).join('') + '</div>' + (UV.more ? '<button type="button" class="v2p-btn2 v2p-all" data-a="more-users">اعرض ' + esc(ar(UV.more)) + ' أخرى</button>' : '');
+    if (UV.truncated && UV.total != null) h += '<p class="v2p-fine">معروض ' + esc(ar(S.rawN || 0)) + ' من ' + esc(ar(UV.total)) + '، اكتب في البحث للوصول إلى الباقي</p>';
     return h;
   }
   function drawUsers(v) {
@@ -417,7 +328,7 @@
     S.rawN = raw ? raw.length : 0;
     var skel = v.querySelector('.v2p[data-tab="users"]');
     if (!skel) {
-      v.innerHTML = '<div class="v2p" data-tab="users"><div class="v2p-top"><p class="v2p-brain" id="v2pUHead"></p>' + platformInvitesLink('v2p-btn2') + '</div>'
+      v.innerHTML = '<div class="v2p" data-tab="users"><div class="v2p-top"><p class="v2p-brain" id="v2pUHead"></p></div>'
         + '<div class="v2p-search"><label for="v2pq" class="v2p-sr">ابحث عن حساب</label><input id="v2pq" type="search" autocomplete="off" placeholder="ابحث بالاسم أو البريد أو الهاتف" dir="auto" aria-describedby="v2pUStatus">'
         + '<p class="v2p-sline" id="v2pUStatus" role="status"></p></div><div id="v2pUBody"></div></div>';
       var inp = q('#v2pq', v);
@@ -454,6 +365,62 @@
   }
   function refreshUsers() { if (S.view && S.tab === 'users' && isCurrent()) drawUsers(S.view); }
 
+  // ------------------------------------------------------------------ المدرّبون
+  function drawTrainers(v) {
+    var est = eff('experts');
+    var TV = S.tv = P.trainersView(est === 'ready' ? dataOf('experts') : null, est, { now: now(), strip: stripEmails() });
+    var head = '<div class="v2p-sechead"><h2>المدرّبون والخبراء المتعاقدون</h2><span class="v2p-pill">' + (TV.count == null ? '…' : esc(ar(TV.count))) + '</span></div>';
+    var body;
+    if (TV.state === 'loading') body = '<div class="v2p-list rows">' + skeleton() + skeleton() + skeleton() + '</div><p class="v2p-none">…جارٍ الجلب</p>';
+    else if (TV.state !== 'ready') body = '<div class="v2p-empty small"><b>تعذّر جلب المدرّبين الآن، فلا تعتبر القائمة فارغة.</b><button type="button" class="v2p-btn2" data-a="retry" data-key="experts">أعد المحاولة</button></div>';
+    else if (!TV.rows.length) body = emptyCard('لا مدرّبين متعاقدين بعد', '<p class="v2p-none">يظهر المدرّب هنا بعد قبول طلب انضمامه.</p>');
+    else body = '<div class="v2p-list rows">' + TV.rows.map(function (r) {
+      return rowShell({ attr: 'data-a="person" data-email="' + esc(r.email) + '"', name: r.name, initial: r.initial, chips: r.awaiting ? WAIT_CHIP : '', lines: ['<p class="v2p-um">' + esc(r.sub) + '</p>'] });
+    }).join('') + '</div>';
+    v.innerHTML = '<div class="v2p" data-tab="trainers">' + head + body + '</div>';
+  }
+
+  // ------------------------------------------------------------------ الدعوات
+  function inviteRowHtml(r) {
+    S.items['inv:' + r.id] = r;
+    var tone = r.type === 'waitlist' ? 'amber' : (r.status === 'await' ? 'wine' : r.status === 'unopened' ? 'grey' : r.status === 'journey' ? 'amber' : r.status === 'joined' ? 'green' : 'grey');
+    var chips = '<span class="v2p-ch2 st-' + tone + '">' + esc(r.statusLabel) + '</span>' + (r.awaiting ? WAIT_CHIP : '');
+    var lines = (r.line2 ? ['<p class="v2p-um">' + esc(r.line2) + '</p>'] : []).concat(r.line3 ? ['<p class="v2p-um' + (r.late ? ' late' : '') + '">' + esc(r.line3) + '</p>'] : []);
+    return rowShell({ attr: 'data-a="irow" data-id="' + esc(r.id) + '"', name: r.name, initial: r.initial, chips: chips, lines: lines, off: r.status === 'stopped' });
+  }
+  function pipeInputs() {
+    return { chip: S.pipe.chip, now: now(), strip: stripEmails() };
+  }
+  function drawPipeline(v) {
+    var IV = S.iv = P.invitesView({ state: eff('invites'), data: readyData('invites') }, { state: eff('launchInvitees'), data: readyData('launchInvitees') },
+      { state: eff('waitlist'), data: readyData('waitlist') }, pipeInputs());
+    var top = '<div class="v2p-top"><div class="v2p-topacts">' + platformInvitesLink('v2p-btn2') + '<button type="button" class="v2p-gear" data-a="settings" aria-label="إعدادات الدعوة" title="إعدادات الدعوة">' + GEAR + '</button></div></div>';
+    var body;
+    if (IV.state === 'loading') body = '<div class="v2p-list rows">' + skeleton() + skeleton() + skeleton() + '</div><p class="v2p-none">…جارٍ الجلب</p>';
+    else if (IV.state === 'missing') body = '<div class="v2p-empty small"><b>الدعوات: ' + NA + '</b><p class="v2p-none">هذه البيانات غير متاحة بعد من المنصة</p></div>';
+    else if (IV.state === 'failed') body = '<div class="v2p-empty small"><b>تعذّر جلب الدعوات، فلا تعتبر الشاشة فارغة.</b><button type="button" class="v2p-btn2" data-a="retry" data-key="invites">أعد المحاولة</button></div>';
+    else {
+      var chips = '<div class="v2p-chips" role="group" aria-label="تصنيف الدعوات">' + IV.chips.map(function (c) {
+        return '<button type="button" class="v2p-chip' + (c.key === S.pipe.chip ? ' on' : '') + '" data-a="pchip" data-k="' + c.key + '" aria-pressed="' + (c.key === S.pipe.chip) + '">' + esc(c.label) + (c.n != null ? ' <b>' + esc(ar(c.n)) + '</b>' : '') + '</button>'; }).join('') + '</div>';
+      var warn = '';
+      if (IV.partial) warn += '<div class="v2p-warn" role="status">معروض ' + esc(ar(IV.partial.shown)) + ' من ' + esc(ar(IV.partial.total)) + '، والأعداد من المعروض فقط</div>';
+      if (IV.wlProblem) warn += '<div class="v2p-warn" role="status">' + (IV.wlProblem === 'missing' ? 'طلبات الدعوة غير متاحة بعد من المنصة' : 'تعذّر جلب طلبات الدعوة، فالقائمة ناقصة') + ' <button type="button" class="v2p-link" data-a="retry" data-key="waitlist">أعد المحاولة</button></div>';
+      if (IV.enrichProblem) warn += '<div class="v2p-warn" role="status">تفاصيل الداعي وآخر خطوة غير متاحة الآن من المنصة</div>';
+      var list;
+      if (IV.empty) list = emptyCard('لا توجد دعوات في القائمة', '<p class="v2p-none">الدعوات تُرسل من شاشة دعوات الخبراء في المنصة.</p>' + platformInvitesLink('v2p-btn1 inline'));
+      else if (!IV.rows.length && !IV.stopped.length) list = '<div class="v2p-empty small"><b>' + (IV.filterEmpty ? 'لا دعوات في هذه الحالة' : 'لا شيء هنا الآن') + '</b></div>';
+      else list = (IV.rows.length ? '<div class="v2p-list rows">' + IV.rows.map(inviteRowHtml).join('') + '</div>' : '');
+      var stopped = '';
+      if (IV.stopped.length) {
+        var open = S.pipe.stoppedOpen;
+        stopped = '<section class="v2p-later"><button type="button" class="v2p-lh" data-a="stopped" aria-expanded="' + open + '"><b>دعوات توقّفت (' + esc(ar(IV.stopped.length)) + ')</b><span class="v2p-caret" aria-hidden="true">' + (open ? '▴' : '▾') + '</span></button>'
+          + (open ? '<div class="v2p-list rows">' + IV.stopped.map(inviteRowHtml).join('') + '</div>' : '') + '</section>';
+      }
+      body = chips + warn + list + stopped;
+    }
+    v.innerHTML = '<div class="v2p" data-tab="pipeline">' + top + body + '</div>';
+  }
+
   // ------------------------------------------------------------------ الدخول والرسم والتحديث
   function isCurrent() { return !!(S.view && document.body.contains(S.view) && host().current && owns(host().current())); }
   function signature() {
@@ -461,7 +428,8 @@
     var out = keys.map(function (k) { return k + ':' + stateOf(k) + ':' + ser(E && E.data ? E.data[k] : null); }).join(',');
     out += '|' + ser(window.INBOX) + '|' + (window.INBOX_FAILED || []).length + '|' + (window.INBOX_TRUNCATED || []).length;
     out += '|' + S.own.chat.state + ser(S.own.chat.rows) + S.own.follow.state + ser(S.own.follow.rows);
-    if (S.tab === 'requests' && window.V2BRAIN && window.V2BRAIN.sig) out += '|b' + window.V2BRAIN.sig();
+    if (S.tab === 'pipeline') out += '|' + S.pipe.chip + (S.pipe.stoppedOpen ? 's' : '') + '|' + (stripEmails().length);
+    if (S.tab === 'users' || S.tab === 'trainers') out += '|' + stripEmails().length;
     return out;
   }
   var redrawT = null;
@@ -475,7 +443,7 @@
     var inputFocus = document.activeElement && document.activeElement.closest && document.activeElement.closest('.v2p') && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (inputFocus && S.tab !== 'users' && !force) return;
     S.items = {};
-    if (S.tab === 'requests') drawRequests(v);
+    if (S.tab === 'trainers') drawTrainers(v);
     else if (S.tab === 'pipeline') drawPipeline(v);
     else if (S.tab === 'users') drawUsers(v);
     else drawMessages(v);
@@ -483,6 +451,7 @@
   }
   function render(mod, view) {
     S.view = view; S.mod = mod; S.tab = tabOfMod(mod);
+    if (S.tab === 'pipeline') { S.pipe.chip = S.pipe.next || (mod === 'invites' ? 'asked' : 'all'); S.pipe.next = null; S.pipe.stoppedOpen = false; }
     if (S.tab !== 'users') { /* الشاشات الأخرى تُرسم من جديد دائمًا */ }
     ensureKeys(S.tab);
     if (S.tab === 'users') {
@@ -602,7 +571,7 @@
       var rowsH = kvRows([['البريد', email, true], ['الهاتف', pu && pu.phone, true], ['الصفة', dash(pu && pu.roleLabel) || (inboxRow && inboxRow.puRole)], ['التخصص', dash(pu && pu.specialtyLabel)],
         ['البلد', dash(pu && pu.countryLabel) || (inboxRow && inboxRow.puCountry)], ['بلد التسجيل', dash(pu && pu.signupCountryLabel)], ['سبب الانضمام', pu && pu.why], ['سجّل في', pu && pu.signedAt],
         ['طلب الفتح منذ', pu && pu.requestedAt ? U.agoText(pu.requestedAt, now()).replace(/^منذ /, '') : ''], ['الأسئلة المستعملة', pu && pu.aiUsed != null ? ar(pu.aiUsed) : ''], ['يحتاج مراجعة', flags.join('، ')]]);
-      var h = rowsH + '<div id="v2pmRej" hidden>' + fld('سبب الرفض (اختياري) — يُحفظ على الطلب، فاكتب ما لا تمانع أن يقرأه صاحبه', 'v2pmNote', { area: true, max: 300 }) + '</div>' + errBox()
+      var h = rowsH + '<div id="v2pmRej" hidden>' + fld('سبب الرفض (اختياري)، يُحفظ على الطلب، فاكتب ما لا تمانع أن يقرأه صاحبه', 'v2pmNote', { area: true, max: 300 }) + '</div>' + errBox()
         + acts(btn('v2pmOpen', 'افتح المنصة', 'v2p-btn1'), btn('v2pmRej0', 'ارفض ويبقى زائرًا'), btn('v2pmDel', 'احذف الحساب نهائيًا', 'v2p-btn3'));
       return { html: h, wire: function (root) {
         var rejMode = false;
@@ -633,9 +602,9 @@
       var det = (row.details || []).map(function (d) { return [d.k, String(d.v)]; });
       // «السوق v4» (٥): طلب مرخَّص ⇒ كتلة بلاد القيد (متعددة الاختيار) وزرّ «عرض ملف الترخيص». ولا قبول بلا بلد واحد على الأقل.
       var M4 = window.V2S_MARKET4, lic = M4 && M4.needsLicence(row) ? M4.licenceHtml(row, 'v2pmL') : '';
-      var h = (row.licenceMissing ? '<p class="v2pm-warn">' + esc(row.licenceNote || 'الترخيص بلا رقم قيد — لا يُقبل الطلب قبل استكماله') + '</p>' : '')
+      var h = (row.licenceMissing ? '<p class="v2pm-warn">' + esc(row.licenceNote || 'الترخيص بلا رقم قيد، لا يُقبل الطلب قبل استكماله') + '</p>' : '')
         + kvRows([['الخدمة', row.serviceLabel || row.from], ['الحالة', row.statusLabel], ['الترخيص', row.licensed ? 'مع ترخيص' : 'بلا ترخيص'], ['البريد', row.email || row.personEmail, true]].concat(det))
-        + (files ? '<p class="v2pm-files">' + files + '</p>' : '') + (row.infoRequest ? '<p class="v2pm-lead">طُلب من صاحب الطلب: ' + esc(row.infoRequest) + ' — بانتظار رده</p>' : '') + lic + errBox()
+        + (files ? '<p class="v2pm-files">' + files + '</p>' : '') + (row.infoRequest ? '<p class="v2pm-lead">طُلب من صاحب الطلب: ' + esc(row.infoRequest) + '، بانتظار رده</p>' : '') + lic + errBox()
         + acts(row.licenceMissing ? '' : btn('v2pmOk', 'اقبل', 'v2p-btn1'), btn('v2pmNo', 'ارفض', 'v2p-btn3'), btn('v2pmAsk', 'اطلب استكمالًا'));
       return { html: h, wire: function (root) {
         var ok = q('#v2pmOk', root);
@@ -677,7 +646,7 @@
       body: fld('سبب الرفض', 'v2pmReason', { area: true, max: 1000 }),
       run: function (root) {
         var why = q('#v2pmReason', root).value.trim();
-        if (!why) return { ok: false, error: 'اكتب سبب الرفض — يقرؤه صاحب الطلب' };
+        if (!why) return { ok: false, error: 'اكتب سبب الرفض، يقرؤه صاحب الطلب' };
         return ep().decideInboxItem(row, 'reject', null, why);
       } });
   }
@@ -699,14 +668,14 @@
         : '<p class="v2pm-warn">أُنشئت الدعوة لكن المنصة لم ترسل الرابط. ستجده في القائمة بعد التحديث.</p>';
       h += '<p class="v2pm-ok" id="v2pmCp" role="status" hidden>نُسخ الرابط</p>' + acts(l ? btn('v2pmCopy', 'انسخ الرابط', 'v2p-btn1') : '', l ? '<a class="v2p-btn2" id="v2pmWa" target="_blank" rel="noopener" href="' + esc(P.waUrl(phone, P.waText('invite', name, l))) + '">أرسل عبر واتساب</a>' : '', btn('v2pmDone', 'تم'));
       return { html: h, wire: function (root) {
-        var c = q('#v2pmCopy', root); if (c) c.onclick = function () { copyText(l, function (ok) { var m = q('#v2pmCp', root); m.hidden = false; m.textContent = ok ? 'نُسخ الرابط' : 'تعذّر النسخ — انسخه يدويًا'; }); };
+        var c = q('#v2pmCopy', root); if (c) c.onclick = function () { copyText(l, function (ok) { var m = q('#v2pmCp', root); m.hidden = false; m.textContent = ok ? 'نُسخ الرابط' : 'تعذّر النسخ، انسخه يدويًا'; }); };
         q('#v2pmDone', root).onclick = closeSheet;
       } };
     } });
   }
   function rejectInviteScreen(r, back) {
     confirmScreen({ title: 'رفض دعوة', lead: 'سيُرفض طلب دعوة ' + (r.name || 'صاحب الدعوة') + '. لن يعمل الرابط، ولن تُحسب من حصة الداعي.', back: back, label: 'ارفض الدعوة', danger: true,
-      body: fld('سبب الرفض — يقرؤه الداعي كما تكتبه (اختياري)', 'v2pmReason', { area: true, max: 300 }),
+      body: fld('سبب الرفض، يقرؤه الداعي كما تكتبه (اختياري)', 'v2pmReason', { area: true, max: 300 }),
       run: function (root) { return PX.call({ path: '/invites/' + encodeURIComponent(r.id) + '/reject', body: { note: q('#v2pmReason', root).value.trim() }, reload: ['invites'] }); } });
   }
   function approveInviteScreen(r, back) {
@@ -748,7 +717,7 @@
     var E = ep(), state = { loading: r.stage !== 'pending', d: null, err: '' };
     var sc = { title: r.name || 'بلا اسم', side: true, build: function () {
       var h = '';
-      if (r.stage === 'pending') h = '<p class="v2pm-mute">لا تفاصيل بعد — لم يُفتح الرابط</p>' + kvRows([['البريد', r.email, true], ['الداعي', dash(r.invitedByLabel)], ['الصفات', dash(r.rolesLabel)], ['التخصص', dash(r.specialtyLabel)]]);
+      if (r.stage === 'pending') h = '<p class="v2pm-mute">لا تفاصيل بعد، لم يُفتح الرابط</p>' + kvRows([['البريد', r.email, true], ['الداعي', dash(r.invitedByLabel)], ['الصفات', dash(r.rolesLabel)], ['التخصص', dash(r.specialtyLabel)]]);
       else if (state.loading) h = '<p class="v2pm-mute">…جارٍ جلب التفاصيل</p>';
       else if (state.err === 'missing') h = '<p class="v2pm-mute">التفاصيل غير متاحة بعد من المنصة</p>';
       else if (state.err) h = '<p class="v2pm-err" style="display:block">تعذّر جلب التفاصيل</p>' + btn('v2pmRetry', 'أعد المحاولة');
@@ -767,7 +736,7 @@
           return '<div class="v2pm-ex">' + kvRows([[ROLE_AR[e2.role] || '', dash(e2.question)], ['إجابة المساعد', dash(e2.ai_answer) + (e2.ai_source === 'fallback' ? ' (إجابة جاهزة)' : '')], ['الحكم', VERDICT[e2.verdict] || ''], ['ملاحظاته', dash(e2.notes)], ['الاقتراح', dash(e2.proposal)]]) + '</div>';
         }).join('') + props.map(function (p) { return '<div class="v2pm-ex">' + kvRows([[ROLE_AR[p.role] || p.label || '', ''], ['الاقتراح', dash(p.proposal)]]) + '</div>'; }).join('');
         var vid = d.video_source === 'platform' ? 'فيديو المنصة' : (d.video_source === 'inviter' ? 'فيديو الداعي' : '');
-        var decl = d.declaration ? 'في ' + fmtWhen(d.declaration.accepted_at) + ' — نسخة الشروط ' + (d.declaration.terms_version != null ? ar(d.declaration.terms_version) : '') : '';
+        var decl = d.declaration ? 'في ' + fmtWhen(d.declaration.accepted_at) + '، نسخة الشروط ' + (d.declaration.terms_version != null ? ar(d.declaration.terms_version) : '') : '';
         h += kvRows([['فيديو الدعوة', vid], ['الموافقة على الشروط', decl], ['صفة المؤسس', d.founding != null ? (d.founding ? 'نعم' : 'لا') : '']]);
       }
       h += errBox() + acts(inviteActions(r));
@@ -812,7 +781,7 @@
       var g2 = fld('فيديو الترحيب', 'v2pmF_welcome', { value: iv('welcome_video_url'), ltr: true, type: 'url', ph: 'الصق رابط الفيديو', hint: 'أول ما يراه صاحب الدعوة' })
         + fld('فيديو المنصة', 'v2pmF_platform', { value: iv('platform_video_url'), ltr: true, type: 'url', ph: 'الصق رابط الفيديو', hint: 'يظهر بعد اختيار الصفة' })
         + fld('عدد الدعوات لكل عضو', 'v2pmF_quota', { value: iv('member_invite_quota'), type: 'text', mode: 'numeric', hint: I && I.member_invite_quota != null ? '' : 'القيمة الحالية غير متاحة بعد' })
-        + fld('الموافقة مطلوبة من الجيل', 'v2pmF_gen', { value: iv('invite_approval_from_generation'), type: 'text', mode: 'numeric', hint: (I && I.invite_approval_from_generation != null ? '' : 'القيمة الحالية غير متاحة بعد — ') + 'دعوات هذا الجيل وما بعده تنتظر موافقتك قبل أن يعمل رابطها' })
+        + fld('الموافقة مطلوبة من الجيل', 'v2pmF_gen', { value: iv('invite_approval_from_generation'), type: 'text', mode: 'numeric', hint: (I && I.invite_approval_from_generation != null ? '' : 'القيمة الحالية غير متاحة بعد، ') + 'دعوات هذا الجيل وما بعده تنتظر موافقتك قبل أن يعمل رابطها' })
         + '<button type="button" class="v2p-btn1" id="v2pmSaveI">احفظ إعدادات الدعوة</button>';
       var g3 = V && V.forbidden ? '<p class="v2pm-mute">للإدارة فقط</p>' : (!V || V.missing ? '<p class="v2pm-mute">' + NA + '</p>' : VK.map(function (k) {
         return fld(VL[k], 'v2pmV_' + k, { value: form['v_' + k] != null ? form['v_' + k] : (V[k] || ''), ltr: true, type: 'url', ph: 'الصق رابط الفيديو' });
@@ -940,14 +909,14 @@
       var part1 = '<section class="v2pm-part"><h4>الدور</h4><div class="v2pm-seg4" role="group">' + roleBtns + '</div>' + (guard.locked ? '<p class="v2pm-warn">' + esc(guard.note) + '</p>' : '') + okLine(msg.role) + '<div class="v2pm-err" data-err="role" role="alert"></div></section>';
       var trainerH = '';
       if (u.trainer_status === 'approved') trainerH = '<button type="button" class="v2p-btn3" id="v2pmTr">إلغاء اعتماد المدرّب</button>';
-      else if (u.trainer_status === 'pending') trainerH = '<p class="v2pm-lead">طلب اعتماد مدرّب قيد المراجعة — قراره في بطاقة صاحبه بشريط «محتاج قرارك» في «الناس»</p><button type="button" class="v2p-link" id="v2pmTrGo">روح للبطاقة</button>';
+      else if (u.trainer_status === 'pending') trainerH = '<p class="v2pm-lead">طلب اعتماد مدرّب قيد المراجعة، قراره في بطاقة صاحبه بشريط «محتاج قرارك» في «الناس»</p><button type="button" class="v2p-link" id="v2pmTrGo">روح للبطاقة</button>';
       var part2 = '<section class="v2pm-part"><h4>الظهور والمدرّب</h4><button type="button" class="v2p-btn2" id="v2pmVis">' + (u.is_test ? 'أعِد إظهار الحساب' : 'أخفِ الحساب من الواجهات العامة (تجريبي)') + '</button>' + trainerH + okLine(msg.vis) + '<div class="v2pm-err" data-err="vis" role="alert"></div></section>';
       var planOpts = Array.isArray(pk) ? pk.map(function (p2) { return '<option value="' + esc(p2.id) + '"' + ((planVal || u.plan_id) === p2.id ? ' selected' : '') + '>' + esc(p2.name || p2.id) + '</option>'; }).join('') : '';
       var planH = Array.isArray(pk) ? '<div class="v2pm-fld"><label for="v2pmPlan" class="v2p-sr">الباقة</label><select id="v2pmPlan">' + planOpts + '</select></div><button type="button" class="v2p-btn2" id="v2pmPlanGo">احفظ الباقة</button>' + okLine(msg.plan)
         : '<p class="v2pm-mute">الباقات غير متاحة بعد</p>';
       var more = '<div class="v2pm-more"><div class="v2pm-sub"><h5>الباقة</h5>' + planH + '<button type="button" class="v2p-link" id="v2pmPrices">الأسعار والخصومات في «الفلوس»</button><div class="v2pm-err" data-err="plan" role="alert"></div></div>'
-        + '<div class="v2pm-sub"><h5>الوسوم</h5>' + fld('وسوم يدوية — افصل بينها بفاصلة', 'v2pmTags', { value: tagsVal != null ? tagsVal : tags.join('، ') }) + '<button type="button" class="v2p-btn2" id="v2pmTagsGo">احفظ الوسوم</button>' + okLine(msg.tags)
-        + (SEGLABEL(u.segment) ? '<p class="v2pm-mute">تصنيف المحادثة: ' + esc(SEGLABEL(u.segment)) + ' — يُحدَّد تلقائيًا ولا يُعدَّل من هنا</p>' : '') + '<div class="v2pm-err" data-err="tags" role="alert"></div></div>'
+        + '<div class="v2pm-sub"><h5>الوسوم</h5>' + fld('وسوم يدوية، افصل بينها بفاصلة', 'v2pmTags', { value: tagsVal != null ? tagsVal : tags.join('، ') }) + '<button type="button" class="v2p-btn2" id="v2pmTagsGo">احفظ الوسوم</button>' + okLine(msg.tags)
+        + (SEGLABEL(u.segment) ? '<p class="v2pm-mute">تصنيف المحادثة: ' + esc(SEGLABEL(u.segment)) + '، يُحدَّد تلقائيًا ولا يُعدَّل من هنا</p>' : '') + '<div class="v2pm-err" data-err="tags" role="alert"></div></div>'
         + '<div class="v2pm-sub"><h5>الحذف</h5><button type="button" class="v2p-btn3" id="v2pmDel">احذف الحساب نهائيًا</button></div></div>';
       var summ = 'الباقة: ' + planName + '، ' + (tags.length ? U.U(tags.length, ['وسم واحد', 'وسمان', 'وسوم', 'وسمًا']) : 'بلا وسوم');
       var part3 = '<section class="v2pm-part"><button type="button" class="v2pm-gh" id="v2pmMore" aria-expanded="' + moreOpen + '"><b>المزيد</b><span>' + esc(summ) + '</span><i aria-hidden="true">' + (moreOpen ? '▴' : '▾') + '</i></button>' + (moreOpen ? more : '') + '</section>';
@@ -1038,7 +1007,7 @@
 
   // ------------------------------------------------------------------ الرسائل: رد · حذف · إنهاء
   function openMail(email, text) {
-    try { var a = document.createElement('a'); a.href = 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent('ردًّا على رسالتك — البروفيسور') + '&body=' + encodeURIComponent(text); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
+    try { var a = document.createElement('a'); a.href = 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent('ردًّا على رسالتك، البروفيسور') + '&body=' + encodeURIComponent(text); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
   }
   function replyScreen(t) {
     var m = t.ref || {};
@@ -1088,7 +1057,7 @@
     S.busy[id] = true; S.err[id] = ''; redraw(true);
     PX.call({ path: '/invites/' + encodeURIComponent(t.ref.id) + '/approve', body: {}, reload: ['invites'] }).then(function (res) {
       S.busy[id] = false;
-      if (res.ok) finishTicket(id, 'اعتُمدت الدعوة — الرابط يعمل الآن'); else S.err[id] = resErr(res);
+      if (res.ok) finishTicket(id, 'اعتُمدت الدعوة، الرابط يعمل الآن'); else S.err[id] = resErr(res);
       redraw(true);
     });
   }
@@ -1099,7 +1068,7 @@
       case 'decide': return decideTicket(t, act.action, OK_TEXT[t.kind] || 'تم');
       case 'approve_invite': return approveInvite(t);
       case 'person': return host().openPerson && host().openPerson(act.email);
-      case 'copy': return copyText(act.text || t.inviteUrl || '', function (ok) { finishTicket(t.id, ok ? (act.text ? 'نُسخ الرقم' : 'نُسخ الرابط') : 'تعذّر النسخ — انسخه يدويًا'); redraw(true); });
+      case 'copy': return copyText(act.text || t.inviteUrl || '', function (ok) { finishTicket(t.id, ok ? (act.text ? 'نُسخ الرقم' : 'نُسخ الرابط') : 'تعذّر النسخ، انسخه يدويًا'); redraw(true); });
       case 'sheet': return openSheetFor(t, act.sheet);
       // R24: «علّمها منتهية» / «تمت المتابعة» كانت زرارًا ميتًا (الفعل `resolve` بيترسم `data-a="act"` ومفيش حالة له هنا) — نفس مسار «نعم، علّمها منتهية».
       case 'resolve': return resolveMsg(t.id);
@@ -1157,6 +1126,10 @@
     var b = e.target.closest('[data-a]'); if (!b || !view.contains(b)) return;
     var a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
     if (a === 'detail') { if (e.target.closest('a,button,input,select,textarea,label')) return; return openDetail(S.items[id]); }
+    if (a === 'irow') {
+      var ir = S.items['inv:' + id]; if (!ir) return;
+      return ir.type === 'waitlist' ? waitlistScreen(ir.ref) : inviteScreen(ir.ref);
+    }
     if (a === 'person') {
       if (e.target.closest('a[data-person]')) return;
       var em = b.getAttribute('data-email'); if (em && host().openPerson) host().openPerson(em); return;
@@ -1164,7 +1137,8 @@
     switch (a) {
       case 'col': S.col[S.tab] = b.getAttribute('data-col'); S.picked[S.tab] = true; return redraw(true);
       case 'expand': var k = b.getAttribute('data-k'); S.expanded[k] = !S.expanded[k]; return redraw(true);
-      case 'later': S.laterOpen = !S.laterOpen; return redraw(true);
+      case 'stopped': S.pipe.stoppedOpen = !S.pipe.stoppedOpen; return redraw(true);
+      case 'pchip': S.pipe.chip = b.getAttribute('data-k') || 'all'; return redraw(true);
       case 'retry':
         var key = b.getAttribute('data-key');
         if (key === 'chat' || key === 'follow') { loadOwn(true); } else if (key === 'site') reloadKeys(['messages']); else reloadKeys([key]);
@@ -1179,8 +1153,6 @@
       case 'notyet': delete S.sent[id]; return redraw(true);
       case 'resolve': return resolveMsg(id);
       case 'msg-del': return deleteMsgScreen(S.items[id]);
-      case 'later-open': return visitorScreen(pendingRowOf(id, ''), null);
-      case 'later-del': var pu = pendingRowOf(id, ''); return pu && purgeScreen({ id: pu.id, name: pu.name || pu.email, email: pu.email }, null);
       case 'chip': S.users.chip = b.getAttribute('data-k'); S.users.limit = 50; return refreshUsers();
       case 'filter': return filterScreen();
       case 'unfilter':
@@ -1191,11 +1163,18 @@
     }
   }
   document.addEventListener('click', onClick);
+  // الصف كله رابط: Enter أو مسافة يفتحه كالنقر (لوحة المفاتيح).
+  document.addEventListener('keydown', function (e) {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !S.view) return;
+    var r = e.target && e.target.closest ? e.target.closest('.v2p-u[tabindex]') : null;
+    if (!r || !S.view.contains(r) || e.target !== r) return;
+    e.preventDefault(); r.click();
+  });
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t && t.id === 'v2pinv' && S.view && S.view.contains(t)) { S.inviter = t.value || 'all'; redraw(true); }
   });
 
   (window.V2SEC = window.V2SEC || {}).people = { owns: owns, render: render, manageBtn: manageBtn };
-  window.V2P = { _state: S, _sheets: { purge: purgeScreen, manage: manageScreen }, PX: PX };
+  window.V2P = { setPipeChip: function (c) { S.pipe.next = (c === 'asked' || c === 'journey' || c === 'joined') ? c : null; }, _state: S, _sheets: { purge: purgeScreen, manage: manageScreen }, PX: PX };
 })();

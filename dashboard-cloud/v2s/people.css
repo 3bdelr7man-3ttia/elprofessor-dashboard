@@ -125,15 +125,15 @@
 .v2p-chip.filt.on{background:var(--wine);color:#fff}
 .v2p-xrow{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .v2p-xchip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid #E9C4D0;background:#FBF0F3;color:var(--wine);font:700 13.5px 'Cairo',sans-serif;cursor:pointer}
-.v2p-u{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 16px;cursor:pointer;box-shadow:0 2px 8px rgba(33,38,46,.05)}
+.v2p-u{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center;min-height:80px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 16px;cursor:pointer;box-shadow:0 2px 8px rgba(33,38,46,.05)}
 .v2p-u:hover{box-shadow:0 8px 20px rgba(33,38,46,.1)}
 .v2p-u.off{opacity:.8}
-.v2p-av{width:52px;height:52px;border-radius:50%;background:var(--wine);color:#fff;display:grid;place-items:center;font:800 22px 'Cairo',sans-serif;flex:none}
+.v2p-av{width:40px;height:40px;border-radius:50%;background:#EFE8DD;color:var(--wine);display:grid;place-items:center;font:700 17px 'Cairo',sans-serif;flex:none}
 .v2p-uid{display:grid;gap:3px;min-width:0}
-.v2p-uid h3{font:800 16px/1.5 'Cairo',sans-serif;overflow-wrap:anywhere}
+.v2p-uid h3{font:700 16px/1.5 'Cairo',sans-serif;overflow-wrap:anywhere}
 .v2p-uid .v2p-person{padding:12px 0}
 .v2p-uch{display:flex;flex-wrap:wrap;gap:6px}
-.v2p-ch2{background:var(--paper2);border:1px solid var(--line);border-radius:999px;padding:1px 12px;font:700 12.5px/1.7 'Cairo',sans-serif}
+.v2p-ch2{background:var(--paper2);border:1px solid var(--line);border-radius:999px;padding:1px 12px;font:600 12.5px/1.7 'Cairo',sans-serif}
 .v2p-ch2.k-admin{background:var(--ink);border-color:var(--ink);color:#fff}
 .v2p-ch2.k-trainer,.v2p-ch2.k-staff{background:#FBF0F3;border-color:#E9C4D0;color:var(--wine)}
 .v2p-ch2.k-visitor,.v2p-ch2.k-trainer_pending{background:#FFF3D1;border-color:#EBD38E;color:#8A5A00}
@@ -193,14 +193,29 @@ div.v2p-lh{cursor:default}
   .v2p-filter{display:grid}
   .v2p-filter select{width:100%;min-width:0;min-height:52px}
   .v2p-chip.filt{margin-inline-start:0}
-  .v2p-u{grid-template-columns:auto minmax(0,1fr)}
-  .v2p-u > .v2p-btn2{grid-column:1/3;width:100%}
-  .v2p-av{width:44px;height:44px;font-size:19px}
   .v2p-search input{min-height:52px}
   .v2p-lrow{display:grid}
   .v2p-lacts .v2p-btn2,.v2p-lacts .v2p-btn3{flex:1}
   .v2p-empty img{height:120px}
 }
+
+/* —— الشكل الجديد لصفوف «الكل» و«المدرّبون» و«الدعوات»: صف كله قابل للنقر وشيفرون رمادي على اليسار، بلا أزرار */
+.v2p-list.rows{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1180px){.v2p-list.rows{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.v2p-u:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+.v2p-l1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.v2p-chev{width:20px;height:20px;fill:none;stroke:#A39D91;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.v2p-uid .v2p-em{font-size:13px;font-weight:400;color:var(--mute);overflow-wrap:anywhere}
+.v2p-uid .v2p-um.late{color:var(--amber);font-weight:600}
+.v2p-ch2.k-await,.v2p-ch2.st-amber{background:var(--amber-bg);border-color:#EBD38E;color:var(--amber)}
+.v2p-ch2.st-wine{background:#FBF0F3;border-color:#E9C4D0;color:var(--wine)}
+.v2p-ch2.st-grey{background:var(--paper2);border-color:var(--line);color:var(--mute)}
+.v2p-ch2.st-green{background:#E8F5EE;border-color:#B5DCC6;color:var(--green)}
+.v2p-sechead{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.v2p-sechead h2{margin:0;font:700 19px/1.5 'Cairo',sans-serif}
+.v2p-pill{min-width:32px;padding:0 10px;border-radius:999px;background:var(--paper2);border:1px solid var(--line);font:700 14px/28px 'Cairo',sans-serif;text-align:center}
+.v2p-later .v2p-list.rows{margin:8px 0 10px}
+@media(max-width:760px){.v2p-av{width:40px;height:40px;font-size:17px}.v2p-u{min-height:80px}}
 
 /* ====================================================================== الأوراق (داخل نافذة الداشبورد: openModal) */
 .scrim.v2pm-wrap{padding:16px}

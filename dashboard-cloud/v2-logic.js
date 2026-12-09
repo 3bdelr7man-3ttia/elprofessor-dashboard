@@ -1863,9 +1863,9 @@
       T('board', 'اللوحة والقرارات', 'home', { v2mode: 'board' }, { v2mode: ['board', 'focus'] })
     ] },
     { key: 'people', label: 'الناس', img: 'people', desc: 'كل شخص في مكان واحد، بكل أدواره وطلباته', tabs: [
-      T('users', 'الناس', 'users'),
+      T('users', 'الكل', 'users'),
+      T('trainers', 'المدرّبون', 'v2p_trainers'),
       T('pipeline', 'الدعوات', 'v2p_invites'),
-      T('invites', 'قوائم الانتظار', 'invites'),
       T('messages', 'الرسائل', 'inbox', { activeFilter: 't:messages' }, { activeFilter: ['t:messages'] }),
       hiddenTab(T('person', 'صفحة الشخص', 'v2person'))
     ] },
@@ -1888,7 +1888,6 @@
     ] },
     { key: 'courses', label: 'الدورات', img: 'courses', desc: 'الدورات والمدرّبون وما يطلبه الناس', tabs: [
       T('courses', 'الدورات', 'courses', { courseTab: 'platform' }, { courseTab: ['platform'] }),
-      T('trainers', 'المدرّبون', 'team', { teamTab: 'trainers' }, { teamTab: ['trainers'] }),
       T('live', 'الدورات الحيّة', 'courses', { courseTab: 'schedules' }, { courseTab: ['schedules'] }),
       T('demand', 'ما يطلبه الناس', 'courses', { courseTab: 'demand' }, { courseTab: ['demand', 'programs'] }),
       T('offers', 'عروض الأسعار', 'courses', { courseTab: 'offers' }, { courseTab: ['offers'] }),
@@ -1991,6 +1990,10 @@
     partners: { mod: 'investment', state: { invTab: 'owners' } },
     foundation: { mod: 'targets', state: { tgTab: 'foundation' } }
   };
+  // روابط التبويبات المنقولة (مخفية): قسم/تبويب قديم ⇒ قسم/تبويب جديد + حالة داخلية اختيارية. الرابط القديم يفضل شغّال.
+  var TAB_ALIAS = { people: { invites: { section: 'people', tab: 'pipeline', st: { v2pChip: 'asked' } } },
+                    courses: { trainers: { section: 'people', tab: 'trainers' } } };
+  function tabAlias(secKey, tabKey) { var a = TAB_ALIAS[secKey]; return (a && tabKey && a.hasOwnProperty(tabKey)) ? a[tabKey] : null; }
 
   function secOf(key) {
     var al = SECTION_ALIAS[key]; if (al) key = al.key;          // R24 م٢: «reports» ⇒ «marketing»، «brain» ⇒ «company»
@@ -2030,6 +2033,9 @@
     Object.keys(state || {}).forEach(function (k) { st[k] = state[k]; });
     var aliasState = null;
     if (ALIASES[mod]) { var a = ALIASES[mod]; aliasState = a.state; Object.keys(a.state).forEach(function (k) { st[k] = a.state[k]; }); mod = a.mod; }
+    // «قوائم الانتظار» القديمة (الموديول invites) بقت فلتر «طلبوا دعوة» داخل «الدعوات».
+    if (mod === 'invites') return pack(secOf('people'), tabOf('people', 'pipeline'), { v2pChip: 'asked' });
+    if (mod === 'team' && stVal(st, 'teamTab') === 'trainers') return pack(secOf('people'), tabOf('people', 'trainers'), aliasState);   // الشاشة القديمة «الدورات ← المدرّبون»
     var best = null, bestScore = -2, hintHit = null, any = null;
     SECTIONS.forEach(function (sec) {
       sec.tabs.forEach(function (tab) {
@@ -2092,13 +2098,15 @@
     var s = String(h == null ? '' : h).replace(/^#/, '').replace(/^\/+/, '').trim();
     var qi = s.indexOf('?'), qs = '';
     if (qi > -1) { qs = s.slice(qi + 1); s = s.slice(0, qi); }
-    var parts = s.split('/');
+    var parts = s.split('/'), aliasSt = null;
+    if (parts[0] === 's' && parts[1] && parts[2]) { var ta = tabAlias(parts[1], parts[2]); if (ta) { parts[1] = ta.section; parts[2] = ta.tab; aliasSt = ta.st || null; } }
     if (parts[0] !== 's' || !parts[1]) return null;
     var sec = secOf(parts[1]);
     if (!sec) return null;
     var tab = parts[2] ? tabOf(parts[1], parts[2]) : null;
     if (!tab && SECTION_ALIAS[parts[1]]) tab = tabOf(sec.key, parts[1] === 'reports' ? 'report' : 'brain');     // رابط قديم بلا تبويب: أول ما كان القسم يفتح عليه
     var out = { section: sec.key, tab: (tab || sec.tabs[0]).key, exact: !!(parts[2] ? tab : true) };
+    if (aliasSt) out.st = aliasSt;
     if (qs) {
       var q = {}, any = false;
       qs.split('&').forEach(function (kv) {
@@ -2124,6 +2132,7 @@
     var p = parseSectionHash(s);
     if (p) {
       var t = tabOf(p.section, p.tab), r = pack(secOf(p.section), t);
+      if (p.st) { var st2 = {}; Object.keys(r.st || {}).forEach(function (k) { st2[k] = r.st[k]; }); Object.keys(p.st).forEach(function (k) { st2[k] = p.st[k]; }); r.st = st2; }
       if (p.person) r.person = p.person;
       if (p.course) r.course = p.course;
       if (p.q) r.q = p.q;
@@ -3149,7 +3158,7 @@
     v2BookAverage: v2BookAverage, v2OfferLine: v2OfferLine, v2OffersQueue: v2OffersQueue, v2OfferPrefill: v2OfferPrefill, v2Requests: v2Requests,
     v2MoneyBadge: v2MoneyBadge, PERIODS: PERIODS, SERVICES: SERVICES, COUNTRY_LABEL: COUNTRY_LABEL,
     SECTIONS: SECTIONS, ALIASES: ALIASES, STATE_DEFAULTS: STATE_DEFAULTS, sectionFor: sectionFor, sectionHash: sectionHash,
-    parseSectionHash: parseSectionHash, routeFor: routeFor, sectionByKey: secOf, tabByKey: tabOf,
+    parseSectionHash: parseSectionHash, routeFor: routeFor, sectionByKey: secOf, tabByKey: tabOf, tabAlias: tabAlias,
     TILE_DEFS: TILE_DEFS, SECTION_KEYS: SECTION_KEYS, SECTION_ALIAS: SECTION_ALIAS, HOME_OF: HOME_OF, EMPTY_STRIP: EMPTY_STRIP, v2SectionTiles: v2SectionTiles, v2Strip: v2Strip, brainHomeOf: brainHomeOf,
     FAILED_TEXT: FAILED_TEXT, PARTIAL_TEXT: PARTIAL_TEXT,
     util: { usdEquivalent: usdEquivalent, ratesDateText: ratesDateText, ar: ar, fmt: fmt, fmtMoney: fmtMoney, curShort: curShort, moneyShort: moneyShort, moneyByCurrency: moneyByCurrency, byCurrencyList: byCurrencyList, PRICE_COUNTRIES: PRICE_COUNTRIES, coursePricesLine: coursePricesLine, platformAsset: platformAsset, courseCover: courseCover, PLATFORM_ORIGIN: PLATFORM_ORIGIN, joinFacts: joinFacts, avatarMark: avatarMark, U: U, payMethodAr: payMethodAr, agoText: agoText, longSpan: longSpan, hoursSpan: hoursSpan, curName: curName, cur: curName, moneyText: moneyText, kindOf: kindOf, pickCandidate: pickCandidate,
@@ -3504,7 +3513,7 @@
     ['comments', 'content', 'التعليقات على الموضوعات', null, 'content']
   ];
   var BR_LINK = { files: ['افتح ملفات الخبراء', 'files', null], disputes: ['افتح النزاعات والاستردادات', 'disputes', null], courses: ['افتح الدورات', 'courses', null],
-                  invites: ['افتح الدعوات', 'people', 'invites'], content: ['افتح المحتوى', 'content', null] };
+                  invites: ['افتح الدعوات', 'people', 'pipeline'], content: ['افتح المحتوى', 'content', null] };
   var BR_PLAIN_SENT = {
     unclaimed_refund: 'عندما تمر مهلة الاستلام بعد الدفع دون أن يستلم أي خبير الملف، يُردّ المبلغ كاملًا إلى صاحب الطلب.',
     consult_refund: 'عندما لا يرد الخبير على الاستشارة في المهلة الموعودة، يُردّ المبلغ إلى محفظة صاحب الطلب.',
@@ -3587,7 +3596,7 @@
         row.sentence = gen != null ? 'عندما يدعو عضو من الجيل ' + ar(gen) + ' أو بعده، تنتظر الدعوة موافقتك.' : 'عندما تأتي دعوة من جيل بعيد، تنتظر موافقتك.';
         row.line = gen != null ? 'من الجيل ' + ar(gen) : 'الجيل: غير متاح بعد';
         row.control = { type: 'chip', value: null, label: 'يسألني', tone: 'ask' };
-        row.link = { label: 'غيّرها من الدعوات', section: 'people', tab: 'invites' };
+        row.link = { label: 'غيّرها من الدعوات', section: 'people', tab: 'pipeline' };
       } else if (key === 'first_review') {
         row.control = { type: 'chip', value: null, label: 'يسألني', tone: 'ask' };
       } else {
@@ -6274,15 +6283,15 @@
       if (metrics && typeof metrics[key] === 'number') return metrics[key];
       return truncated ? null : raw.filter(fn).length;
     };
+    // الشكل الجديد: كل الحسابات · أعضاء · زوّار. المدرّبون لهم تبويبهم، والإدارة وفريق العمل في «تصفية».
     out.chips = [
-      { key: 'all', label: 'الكل', n: total != null ? total : (truncated ? null : raw.length) },
+      { key: 'all', label: 'كل الحسابات', n: total != null ? total : (truncated ? null : raw.length) },
       { key: 'member', label: 'أعضاء', n: cnt('members', function (u) { return u.role === 'member'; }) },
-      { key: 'trainer', label: 'مدرّبون', n: cnt('trainers_approved', function (u) { return u.trainer_status === 'approved'; }) },
-      { key: 'staff', label: 'فريق العمل', n: cnt('staff', function (u) { return u.role === 'staff'; }) },
       { key: 'visitor', label: 'زوّار', n: o.pending && o.pending.count != null ? o.pending.count : (o.pending ? (o.pending.rows || []).length : null) }
     ];
     out.filterOptions.roles = [
       { key: 'admin', label: 'الإدارة', n: cnt('admins', function (u) { return u.role === 'admin'; }) },
+      { key: 'staff', label: 'فريق العمل', n: cnt('staff', function (u) { return u.role === 'staff'; }) },
       { key: 'investor', label: 'مستثمرون', n: cnt('investors', function (u) { return u.role === 'investor'; }) },
       { key: 'trainer_pending', label: 'طلبات مدرّب', n: truncated ? null : raw.filter(function (u) { return u.trainer_status === 'pending'; }).length },
       { key: 'test', label: 'حسابات تجريبية', n: truncated ? null : raw.filter(function (u) { return u.is_test; }).length }
@@ -6306,6 +6315,7 @@
       if (chip === 'staff' && u.role !== 'staff') return false;
       if (chip === 'visitor' && !hasEmail(pendingEmails, u.email)) return false;
       if (f.role === 'admin' && u.role !== 'admin') return false;
+      if (f.role === 'staff' && u.role !== 'staff') return false;
       if (f.role === 'investor' && u.role !== 'investor') return false;
       if (f.role === 'trainer_pending' && u.trainer_status !== 'pending') return false;
       if (f.role === 'test' && !u.is_test) return false;
@@ -6323,17 +6333,17 @@
     out.more = Math.max(0, Math.min(50, rows.length - limit));
     out.rows = rows.slice(0, limit).map(function (u) {
       var chips = userChips(u, pendingEmails, o.packages);
-      var more = chips.length > 4 ? chips.length - 4 : 0;
-      chips = chips.slice(0, 4);
+      var more = chips.length > 3 ? chips.length - 3 : 0;
+      chips = chips.slice(0, 3);
       if (more) chips.push({ key: 'more', label: '+' + ar(more) });
-      var name = str(u.full_name) || str(u.email) || '—';
+      var name = str(u.full_name) || str(u.email) || 'بلا اسم';
       var last = ms(u.last_login_at);
       return { id: u.id, email: str(u.email), name: name, initial: name.charAt(0).toUpperCase(), chips: chips, role: u.role, trainer: u.trainer_status,
                planText: planLabel(u.plan_id, o.packages), joinedText: dateText(u.created_at) || NA, lastText: isNaN(last) ? 'غير متاح' : agoText(last, now),
                active: u.is_active !== false, isTest: !!u.is_test, segment: u.segment || '', tags: Array.isArray(u.tags) ? u.tags : [], fromSearch: !!u.fromSearch, ref: u };
     });
     if (o.searching) out.searchLine = '…نبحث في كل الحسابات';
-    else if (o.searchFailed) out.searchLine = 'تعذّر البحث في كل الحسابات الآن — النتائج من المعروض فقط';
+    else if (o.searchFailed) out.searchLine = 'تعذّر البحث في كل الحسابات الآن، والنتائج من المعروض فقط';
     if (!rows.length) {
       if (q && !o.searching) out.empty = { text: 'لا حساب يطابق «' + shorten(String(o.q).trim(), 40) + '»', hint: 'اكتب البريد كاملًا واضغط إدخال لفتح صفحة الشخص' };
       else if (!q && !f.role && !f.seg && chip === 'all' && !all.length) out.state = 'empty';
@@ -6418,12 +6428,121 @@
       + (out.cols.follow.items.length ? UF(out.cols.follow.items.length, ['طلب تواصل واحد', 'طلبا تواصل', 'طلبات تواصل', 'طلب تواصل']) : '٠ طلبات تواصل') + '.' + (isFinite(oldest) ? ' أقدمها ' + agoText(oldest, now) + '.' : '');
     else if (loaded) out.head.text = 'لا رسائل تنتظر الرد.';
     else if (!failed.length) out.head.text = '…جارٍ الجلب';
-    if (failed.length) out.head.text += (out.head.text ? ' ' : '') + 'تعذّر جلب: ' + failed.join('، ') + ' — العدد ناقص.';
+    if (failed.length) out.head.text += (out.head.text ? ' ' : '') + 'تعذّر جلب: ' + failed.join('، ') + '، والعدد ناقص.';
+    return out;
+  }
+
+
+  // ---------------------------------------------------------------- الشكل الجديد: «المدرّبون» و«الدعوات» (قوائم الصفوف)
+  // ⛔ كل نص مرئي هنا بلا شرطة طويلة ولا «·» جنب رقم، والأرقام عربية-هندية (`ar`).
+  var SPEC_AR = { real_estate: 'عقارات وإيجارات', civil: 'مدني وعقود', commercial: 'تجاري وشركات', labor: 'عمالي', family: 'أحوال شخصية', criminal: 'جنائي',
+                  administrative: 'إداري', ip: 'ملكية فكرية', tax: 'ضرائب', marketing: 'تسويق ومحتوى' };
+  var COURSES_FORMS = ['دورة واحدة', 'دورتان', 'دورات', 'دورة'];
+  function coursesText(n) { n = Number(n); return n > 0 ? UF(n, COURSES_FORMS) : 'بلا دورات بعد'; }
+  function initialOf(name) { name = str(name); return name ? name.charAt(0).toUpperCase() : '؟'; }
+  function stripSet(emails) { var m = {}; (Array.isArray(emails) ? emails : []).forEach(function (e) { e = str(e).toLowerCase(); if (e) m[e] = 1; }); return m; }
+  function srcState(state, data) {
+    if (state === 'idle' || state === 'loading' || (!data && state !== 'error')) return 'loading';
+    if (state === 'error' || !data) return 'failed';
+    return data.missing ? 'missing' : 'ready';
+  }
+  // trainersView(experts{raw}, state, {now, strip:[emails]}) ⇒ {state, count, rows[{id,email,name,initial,sub,awaiting}]} مرتبة بالاسم.
+  function trainersView(exp, state, o) {
+    o = o || {};
+    var out = { state: srcState(state, exp), count: null, rows: [] };
+    if (out.state !== 'ready') return out;
+    var raw = Array.isArray(exp.raw) ? exp.raw : [];
+    var strip = stripSet(o.strip);
+    out.rows = raw.filter(function (e) { return e && (str(e.email) || str(e.full_name)); }).map(function (e) {
+      var name = str(e.full_name) || str(e.email), email = str(e.email).toLowerCase();
+      var specs = (Array.isArray(e.expertise) ? e.expertise : []).map(function (x) { x = str(x); return SPEC_AR[x] || x; }).filter(Boolean).slice(0, 2).join(' و');
+      return { id: email || name, email: email, name: name, initial: initialOf(name),
+               sub: (specs || 'بلا تخصص مسجّل') + '، ' + coursesText(e.courses_count), awaiting: !!(email && strip[email]) };
+    }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    out.count = out.rows.length;
+    return out;
+  }
+
+  // حالة صف الدعوة للعرض: await (تنتظر موافقتك) · unopened (لم تُفتح بعد) · journey (في الطريق) · joined (انضمّ) · stopped (توقفت).
+  var INVITE_STATUS = { await: 'تنتظر موافقتك', unopened: 'لم تُفتح بعد', journey: 'في الطريق', joined: 'انضمّ', stopped: 'توقّفت' };
+  function inviteStatusOf(r) {
+    var st = stageOf(r);
+    if (st === 'awaiting_approval') return 'await';
+    if (st === 'pending') return 'unopened';
+    if (JOURNEY.indexOf(st) > -1) return 'journey';
+    if (st === 'registered') return 'joined';
+    return 'stopped';
+  }
+  var LAUNCH_STEP_AR = { profile: 'بيانات الصفحة', specialty: 'التخصص', country: 'بلد الممارسة', quals: 'المؤهلات', ready: 'صفحتك جاهزة', courses: 'عدد الدورات',
+                         topic: 'موضوع الدورة', hours: 'حجم الدورة', filming: 'طريقة التصوير', days: 'أيام التصوير', agreement: 'اتفاقية المنصة', done: 'الختام' };
+  var LAUNCH_ORDER = ['profile', 'specialty', 'country', 'quals', 'ready', 'courses', 'topic', 'hours', 'filming', 'days', 'agreement', 'done'];
+  // آخر خطوة أنجزها من «الخطوة التالية» التي تردّها المنصة. لا شيء أُنجز بعد ⇒ ''. (done ⇒ الختام.)
+  function lastLaunchStep(next) {
+    var i = LAUNCH_ORDER.indexOf(next);
+    if (i < 0) return '';
+    if (next === 'done') return LAUNCH_STEP_AR.done;
+    return i > 0 ? LAUNCH_STEP_AR[LAUNCH_ORDER[i - 1]] : '';
+  }
+  var STALE_DAYS = 7;
+  // سطر ٣ لصف الدعوة: «آخر خطوة: ...، منذ ٣ أيام» وأصفر «بلا حركة منذ ٩ أيام» بعد ٧ أيام بلا نشاط. بلا أي وقت معروف ⇒ «غير متاحة».
+  function inviteLine3(status, step, ts, now) {
+    var NOT_AVAIL = 'هذه البيانات غير متاحة بعد من المنصة';
+    if (isNaN(ts) || !ts) return { text: NOT_AVAIL, late: false };
+    var ago = agoText(ts, now);
+    var live = status === 'unopened' || status === 'journey';
+    if (live && now - ts >= STALE_DAYS * DAY) return { text: 'بلا حركة ' + ago, late: true };
+    return { text: step ? 'آخر خطوة: ' + step + '، ' + ago : ago, late: false };
+  }
+  // invitesView(inv, launch, wl, o) ⇒ شاشة «الدعوات». inv/launch/wl = {state, data}. o = {chip, now, strip:[emails]}.
+  // chip: all · asked (طلبوا دعوة) · journey (في الطريق: تنتظر موافقتك + لم تُفتح + في الطريق) · joined (انضمّ).
+  function invitesView(inv, launch, wl, o) {
+    o = o || {}; var now = o.now || 0, chip = o.chip || 'all';
+    var out = { state: srcState(inv && inv.state, inv && inv.data), chips: [], rows: [], stopped: [], partial: null, wlProblem: '', empty: false, filterEmpty: false, enrichProblem: false };
+    if (out.state !== 'ready') return out;
+    var strip = stripSet(o.strip);
+    var base = (inv.data.rows || []).filter(function (r) { return r && r.kind !== 'launch_group'; });
+    var lst = srcState(launch && launch.state, launch && launch.data), byId = (lst === 'ready' && launch.data.byId) || {};
+    out.enrichProblem = lst === 'failed' || lst === 'missing';
+    var wst = srcState(wl && wl.state, wl && wl.data), wlRows = [];
+    if (wst === 'ready') wlRows = (wl.data.rows || []).filter(function (w) { return w && (w.status || 'new') === 'new'; });
+    else if (wst === 'failed' || wst === 'missing') out.wlProblem = wst;
+    var items = [], stopped = [];
+    base.forEach(function (r) {
+      var status = inviteStatusOf(r), ln = byId[r.id] || null, email = str(r.email) || (ln && str(ln.email));
+      var ib = str(r.invitedByLabel), founder = inviterKey(r) === 'founder';
+      var who = founder ? 'أنت' : (ib && ib !== '—' ? ib : (ln && ln.inviterName) || 'عضو');
+      var spec = (ln && ln.specialtyLabel) || (r.specialtyLabel && r.specialtyLabel !== '—' ? r.specialtyLabel : '');
+      var ts = Math.max(ln && ln.lastActivity || 0, r.registeredAt || 0, r.openedAt || 0, r.at || 0);
+      var step = status === 'await' ? 'طلب الدعوة' : status === 'unopened' ? 'أُرسلت الدعوة' : (status === 'joined' ? 'الانضمام' : (ln && lastLaunchStep(ln.next)) || (stageLabel(stageOf(r)) || ''));
+      var l3 = inviteLine3(status, step, ts, now);
+      var name = str(r.name) || str(email) || 'بلا اسم';
+      var it = { id: String(r.id || ''), type: 'invite', status: status, statusLabel: INVITE_STATUS[status], name: name, initial: initialOf(name), email: email,
+                 line2: 'الداعي: ' + who + (spec ? '، ' + spec : ''), line3: l3.text, late: l3.late, ts: ts, ref: r, awaiting: !!(email && strip[String(email).toLowerCase()]) };
+      (status === 'stopped' ? stopped : items).push(it);
+    });
+    var waitItems = wlRows.map(function (w) {
+      var at = ms(w.at), name = str(w.name) || str(w.email) || 'بلا اسم';
+      return { id: 'wl:' + String(w.id || ''), type: 'waitlist', status: 'asked', statusLabel: 'طلب دعوة', name: name, initial: initialOf(name), email: str(w.email),
+               line2: (w.specialtyLabel && w.specialtyLabel !== '—' ? w.specialtyLabel : (w.roleLabel && w.roleLabel !== '—' ? w.roleLabel : '')), line3: isNaN(at) ? '' : agoText(at, now), late: false,
+               ts: isNaN(at) ? 0 : at, ref: w, awaiting: false };
+    });
+    var cnt = { asked: waitItems.length, joined: items.filter(function (x) { return x.status === 'joined'; }).length,
+                journey: items.filter(function (x) { return x.status !== 'joined'; }).length };
+    cnt.all = items.length + waitItems.length;
+    out.chips = [{ key: 'all', label: 'كل الدعوات', n: cnt.all }, { key: 'asked', label: 'طلبوا دعوة', n: out.wlProblem ? null : cnt.asked },
+                 { key: 'journey', label: 'في الطريق', n: cnt.journey }, { key: 'joined', label: 'انضمّ', n: cnt.joined }];
+    var pool = chip === 'asked' ? waitItems : chip === 'journey' ? items.filter(function (x) { return x.status !== 'joined'; })
+             : chip === 'joined' ? items.filter(function (x) { return x.status === 'joined'; }) : items.concat(waitItems);
+    pool.sort(function (a, b) { var aw = a.status === 'await' ? 1 : 0, bw = b.status === 'await' ? 1 : 0; return bw - aw || (b.ts || 0) - (a.ts || 0); });
+    out.rows = pool;
+    if (chip === 'all') out.stopped = stopped.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    if (!out.rows.length && !out.stopped.length) { if (chip === 'all' && !out.wlProblem) out.empty = true; else out.filterEmpty = chip !== 'all'; }
+    out.partial = (inv.data.count != null && inv.data.count > (inv.data.rows || []).length) ? { shown: (inv.data.rows || []).length, total: inv.data.count } : null;
     return out;
   }
 
   L.v2p = { requests: requests, pipeline: pipeline, users: users, messages: messages, stageLabel: stageLabel, waText: waText, waUrl: waUrl, waNumber: waNumber, adminGuard: adminGuard,
-            planLabel: planLabel, inviterKey: inviterKey, SEG: SEG, ROLE: ROLE, STAGE: STAGE, mailUrl: mailUrl };
+            planLabel: planLabel, inviterKey: inviterKey, trainersView: trainersView, invitesView: invitesView, inviteStatusOf: inviteStatusOf, lastLaunchStep: lastLaunchStep, inviteLine3: inviteLine3, SEG: SEG, ROLE: ROLE, STAGE: STAGE, mailUrl: mailUrl };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
 // ===== /v2s:people =====
 

@@ -7840,7 +7840,8 @@ function v2Snapshot(){
 const V2_SETTERS={
   activeFilter:function(v){activeFilter=v;},escTab:function(v){escTab=v;},finTab:function(v){finTab=v;},teamTab:function(v){teamTab=v;},
   topicsTab:function(v){topicsTab=v;},courseTab:function(v){courseTab=v;},invTab:function(v){invTab=v;},tgTab:function(v){tgTab=v;},
-  v2mode:function(v){if(window.V2&&V2.setMode)V2.setMode(v);}
+  v2mode:function(v){if(window.V2&&V2.setMode)V2.setMode(v);},
+  v2pChip:function(v){if(window.V2P&&V2P.setPipeChip)V2P.setPipeChip(v);}   // «الناس ← الدعوات»: الفلتر الأول (قوائم الانتظار القديمة ⇒ «طلبوا دعوة»)
 };
 // يكتب العنوان #s/<قسم>/<تبويب>: how='push' لتنقّل المستخدم (فيشتغل زر الرجوع)، 'replace' لتصحيح الترويسة بعد هبوط داخلي.
 function v2Commit(how){
@@ -7854,6 +7855,8 @@ function v2Commit(how){
 }
 // افتح قسمًا (وتبويبًا): التنقّل الصريح من القائمة والتبويبات والعنوان.
 function v2OpenSection(key,tabKey,opts){
+  const al=window.V2L&&V2L.tabAlias?V2L.tabAlias(key,tabKey):null;   // تبويب منقول (الدورات ← المدرّبون، الناس ← قوائم الانتظار) ⇒ مكانه الجديد
+  if(al){key=al.section;tabKey=al.tab;if(al.st)opts=Object.assign({},opts||{},{st:Object.assign({},al.st,(opts&&opts.st)||{})});}
   const sec=V2L.sectionByKey(key); if(!sec)return;
   const tab=(tabKey&&V2L.tabByKey(key,tabKey))||sec.tabs[0];
   if(current==='home'&&tab.mod!=='home'&&window.V2&&V2.leave)V2.leave();

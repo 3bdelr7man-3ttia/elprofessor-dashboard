@@ -149,10 +149,10 @@ console.log(JSON.stringify({secs:L.SECTIONS.map(s=>[s.key,s.label,s.tabs.map(t=>
     assert [t[0] for t in d['tiles']] == d['keys'] and len(d['tiles']) == 10        # ١٠ مربّعات بنفس الترتيب
     tabs = {s[0]: [t[0] for t in s[2]] for s in d['secs']}
     assert tabs['home'] == ['board']                                                 # «كل الوارد» اتشال
-    assert tabs['people'] == ['users', 'pipeline', 'invites', 'messages', 'person']  # الرسائل تبويب جوه الناس
+    assert tabs['people'] == ['users', 'trainers', 'pipeline', 'messages', 'person']  # الكل · المدرّبون · الدعوات · الرسائل
     assert 'escrow' not in tabs['disputes'] and 'all' in tabs['disputes']            # «كل السجلات» القديمة بأزرارها اتشالت من النزاعات
     assert tabs['money'] == ['overview', 'payouts', 'receipts', 'prices', 'shares', 'ads']
-    assert 'all' not in tabs['courses'] and 'trainers' in tabs['courses']
+    assert 'all' not in tabs['courses'] and 'trainers' not in tabs['courses']      # «المدرّبون» انتقلت إلى الناس (والرابط القديم اسم مستعار)
     assert tabs['marketing'] == ['campaigns', 'social', 'plan', 'report', 'demand', 'sunday']       # التقارير اندمجت
     assert {'brain', 'helpers', 'legacy', 'legacyfin'} <= set(tabs['company']) and 'reports' not in tabs and 'brain' not in tabs
     assert d['secs'][-1][2][-1][2] is True            # «الأهداف» مخفي زي ما كان
@@ -173,7 +173,7 @@ console.log(JSON.stringify({a:r('#s/reports/report'),b:r('#s/reports'),c:r('#s/b
     assert d['f'] == ['home', 'board'] and d['g'] == ['home', 'board']          # «كل الوارد» ⇒ اللوحة
     assert d['h'][0] == 'home' and d['i'][0] == 'disputes'                      # تبويب مش موجود ⇒ أول تبويب في القسم
     assert d['j'] == ['company', 'helpers'] and d['k'] == ['marketing', 'report']
-    assert d['l'] == ['people', 'invites'] and d['m'] == ['company', 'marketing', 'brain']
+    assert d['l'] == ['people', 'pipeline'] and d['m'] == ['company', 'marketing', 'brain']
 
 
 def test_legacy_tabs_are_read_only_with_no_action_buttons():
@@ -669,9 +669,9 @@ def test_duplicate_decision_places_are_gone():
     tr = COURSES_JS.split('function drawTrainers(v) {')[1].split('// ------------------------------------------------------------------ الدورات الحيّة')[0]
     assert 'appaccept' not in tr and 'appreject' not in tr and 'appTicketHtml' not in tr and 'data-a="tstop"' not in COURSES_JS.split('function trainerRowHtml')[1].split('function overdueCount')[0]
     assert 'طلبات الانضمام (مدرّب أو خبير) في «الناس»' in tr
-    # الناس ⇐ الطلبات: قائمة الانتظار وسجّلوا بس (مفيش أعمدة قرار)
-    dr = PEOPLE_JS.split('function drawRequests(v) {')[1].split('function laterHtml')[0]
-    assert 'قائمة الانتظار' in dr and "colHtml(k, R.cols[k]" not in dr and 'REQ_ORDER.map' not in dr
+    # الناس ⇐ الدعوات: صفوف للقراية وفتح الشخص (مفيش أعمدة قرار ولا أزرار على الصفوف)
+    dr = PEOPLE_JS.split('function inviteRowHtml(r) {')[1].split('function pipeInputs')[0]
+    assert 'قائمة الانتظار' not in dr and 'btn1' not in dr and 'data-a="act"' not in dr and 'REQ_ORDER' not in PEOPLE_JS
     # الفلوس والكتب: التذكرة بتوصّل للشريط بدل زرار القرار
     pay = D3_JS.split('function payRow')[1].split('function barsHtml')[0]
     assert 'data-a="settle"' not in pay and 'data-a="tostrip"' in pay
@@ -685,8 +685,9 @@ def test_duplicate_decision_places_are_gone():
 
 
 def test_user_chips_visitor_and_trainer_pending_link_to_the_cards_instead_of_acting():
-    assert "data-a=\"tostrip\" data-email=" in PEOPLE_JS and 'فيه طلب في «محتاج قرارك»' in PEOPLE_JS
-    assert 'دي فلتر للقراية بس' in PEOPLE_JS and "S.users.filter.role === 'trainer_pending'" in PEOPLE_JS
+    # الصف نفسه يحمل شارة «ينتظر قرارك» غير تفاعلية (بدل زر «فيه طلب في محتاج قرارك»)، والقرار في الشريط وحده
+    assert "WAIT_CHIP = '<span class=\"v2p-ch2 k-await\">ينتظر قرارك</span>'" in PEOPLE_JS and 'فيه طلب في «محتاج قرارك»' not in PEOPLE_JS
+    assert 'هذا الفلتر للقراءة فقط' in PEOPLE_JS and "S.users.filter.role === 'trainer_pending'" in PEOPLE_JS
 
 
 def test_new_files_are_shipped_by_the_dockerfile_and_loaded_by_index():

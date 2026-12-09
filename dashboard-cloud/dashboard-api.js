@@ -91,7 +91,7 @@
             platformPendingTopics: null, platformTopicSegments: null,
             platformOpinions: null, platformOpinionsApproved: null, platformOpinionsAnalysis: null, experts: null,
             market: null, marketDemand: null, trainingInterests: null, foundingLeads: null,
-            invites: null, waitlist: null, pendingUsers: null, founding: null, inviteSettings: null, inviteVideos: null,
+            invites: null, launchInvitees: null, waitlist: null, pendingUsers: null, founding: null, inviteSettings: null, inviteVideos: null,
             aiAgents: null, dashUsers: null, audit: null, usage: null },
     state: {}, // 'idle' | 'loading' | 'ready' | 'error'
     muteNotes: false, // v2s:content — true أثناء شاشة «المحتوى» الجديدة فقط
@@ -373,6 +373,8 @@
     return (flagOf(cc) + " " + (COUNTRY_AR[cc] || cc)).trim();
   }
   var SPECIALTY_AR = { criminal: "جنائي", civil: "مدني", corporate: "شركات", family: "أسرة", labor: "عمل", administrative: "إداري" };
+  // تخصصات «رحلة الخبير» (نفس قايمة المنصة expert_file_prof.SPECIALTIES). «other» نصه الحر مش في الصف فمفيش تسمية له.
+  var LAUNCH_SPECIALTY_AR = { real_estate: "عقارات وإيجارات", civil: "مدني وعقود", commercial: "تجاري وشركات", labor: "عمالي", family: "أحوال شخصية", criminal: "جنائي", administrative: "إداري", ip: "ملكية فكرية", tax: "ضرائب", marketing: "تسويق ومحتوى" };
 
   function deriveInviteStage(i, statusFallback) {
     if (i && i.stage) return i.stage;
@@ -1215,7 +1217,9 @@
               : "—";
             return {
               id: i.id || "",
-              email: i.email || "",
+              // نوع الوثيقة: journey (قديمة) · launch_founder · launch_colleague · launch_group (رابط مجموعة، مش شخص)
+              kind: i.kind || "",
+              email: i.email || i.launch_email || "",
               name: i.name || "",
               status: st,
               note: i.note || "",
@@ -1241,6 +1245,7 @@
               registered: !!i.registered_at || st === "registered",
               revoked: st === "revoked",
               when: relTime(at) || arDate(at),
+              openedAt: i.opened_at ? (Date.parse(i.opened_at) || 0) : 0,
               openedWhen: i.opened_at ? (relTime(i.opened_at) || arDate(i.opened_at)) : "",
               regWhen: i.registered_at ? (relTime(i.registered_at) || arDate(i.registered_at)) : "",
               registeredAt: i.registered_at ? (Date.parse(i.registered_at) || 0) : 0,
@@ -1273,6 +1278,36 @@
         // counts:null مش {0,...}: العدّادات الخمسة في اللوحة بتقرا المفتاح ده، وغيابه بيرمي
         // خطأ، وصفره بيكدب — «—» هو الصادق وإحنا عميان.
         if (e && e.status === 404) { EP.data.invites = { rows: [], count: 0, missing: true, counts: null }; return; }
+        throw e;
+      });
+    },
+
+    // «رحلة الخبير»: /api/launch-invitees -> جسر المنصة /api/bridge/launch/invitees (الموجود أصلًا). كل صف {invite, user, progress}.
+    // يُثري صفوف «الدعوات» بالداعي والتخصص وآخر نشاط وآخر خطوة. ⛔ روابط المجموعة (`kind: group`) مش أشخاص فتُستبعد هنا.
+    // 404 = الجسر لسه ما اتنشرش (missing) مش «مفيش دعوات»؛ وأي فشل تاني يرمي (فتبقى الشاشة صادقة: بيانات الإثراء غير متاحة).
+    launchInvitees: function () {
+      return get("/launch-invitees?limit=500").then(function (r) {
+        var list = Array.isArray(r) ? r : ((r && (r.invitees || r.items || r.rows)) || []);
+        var byId = {};
+        var rows = list.filter(function (x) { return x && x.invite && x.invite.id && x.invite.kind !== "group"; }).map(function (x) {
+          var inv = x.invite || {}, pr = x.progress || {}, us = x.user || null;
+          var spec = ((pr.answers || {}).specialty || {}).key || "";
+          var row = {
+            id: inv.id, kind: inv.kind || "", name: inv.name || (us && us.full_name) || "",
+            inviterName: inv.inviter_name || "", stage: inv.stage || "",
+            specialtyKey: spec, specialtyLabel: spec ? (LAUNCH_SPECIALTY_AR[spec] || "") : "",
+            next: pr.next || "", part1DoneAt: pr.part1_done_at || null,
+            lastActivityAt: pr.last_activity_at || null,
+            lastActivity: pr.last_activity_at ? (Date.parse(pr.last_activity_at) || 0) : 0,
+            trainerStatus: us ? (us.trainer_status || "none") : "",
+            email: (us && us.email) || inv.launch_email || ""
+          };
+          byId[row.id] = row;
+          return row;
+        });
+        EP.data.launchInvitees = { rows: rows, byId: byId, count: rows.length, missing: false };
+      }).catch(function (e) {
+        if (e && e.status === 404) { EP.data.launchInvitees = { rows: [], byId: {}, count: 0, missing: true }; return; }
         throw e;
       });
     },
@@ -4381,7 +4416,7 @@
                 notifications: null, goalsAdvisor: null, tutorials: null, platformTopics: null, platformTopicsAnalysis: null,
                 platformPendingTopics: null, platformTopicSegments: null, platformOpinions: null,
                 market: null, marketDemand: null, trainingInterests: null, foundingLeads: null,
-                invites: null, waitlist: null, pendingUsers: null, founding: null, inviteSettings: null, inviteVideos: null,
+                invites: null, launchInvitees: null, waitlist: null, pendingUsers: null, founding: null, inviteSettings: null, inviteVideos: null,
                 aiAgents: null, dashUsers: null, audit: null, usage: null };
     EP.state = {};
     window.location.reload();

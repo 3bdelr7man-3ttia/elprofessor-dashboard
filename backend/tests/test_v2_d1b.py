@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(_HERE))
 DC = os.path.join(ROOT, 'dashboard-cloud')
 NODE = __import__('shutil').which('node')
 needs_node = pytest.mark.skipif(not NODE, reason='needs node')
-PSEUDO_MODS = {'v2files', 'v2disputes', 'v2person',                       # D2: موديولات وهمية يرسمها V2D2 تحت الغلاف الجديد فقط
+PSEUDO_MODS = {'v2files', 'v2disputes', 'v2person', 'v2p_trainers',                       # D2: موديولات وهمية يرسمها V2D2 تحت الغلاف الجديد فقط
                'v2m_overview', 'v2m_payouts', 'v2m_receipts', 'v2m_prices', 'v2m_shares', 'v2m_ads', 'v2b_offers', 'v2b_requests',   # D3: يرسمها V2D3
                'v2s_market_all', 'v2s_market_demand', 'v2s_market_v4', 'v2s_books_ours', 'v2s_saha', 'v2s_diwan', 'v2s_tools', 'v2s_glossary', 'v2s_asklib',   # كتبنا (books.js) + إدارة السوق v4 (market4.js) +
                # الجولة النهائية · سوق الخدمات: يرسمها V2S_MARKET
@@ -87,13 +87,13 @@ def test_the_tabs_match_the_approved_table():
     # التسويق والتقارير مدموجين؛ العقل تبويب في الشركة، ومعاه «السجلات القديمة» للقراية بس.
     want = {
         'home': [['board', 'اللوحة والقرارات', 'home']],
-        'people': [['users', 'الناس', 'users'], ['pipeline', 'الدعوات', 'v2p_invites'], ['invites', 'قوائم الانتظار', 'invites'], ['messages', 'الرسائل', 'inbox'],
+        'people': [['users', 'الكل', 'users'], ['trainers', 'المدرّبون', 'v2p_trainers'], ['pipeline', 'الدعوات', 'v2p_invites'], ['messages', 'الرسائل', 'inbox'],
                    ['person', 'صفحة الشخص', 'v2person']],
         'files': [['files', 'الملفات', 'v2files'], ['experts', 'الخبراء', 'team'], ['all', 'كل الملفات', 'inbox']],
         'disputes': [['disputes', 'النزاعات', 'v2disputes'], ['all', 'كل النزاعات', 'inbox']],
         'money': [['overview', 'نظرة', 'v2m_overview'], ['payouts', 'التحويلات', 'v2m_payouts'], ['receipts', 'الإيصالات', 'v2m_receipts'],
                   ['prices', 'الأسعار', 'v2m_prices'], ['shares', 'النسب والإعدادات', 'v2m_shares'], ['ads', 'إعلانات الأعمال', 'v2m_ads']],
-        'courses': [['courses', 'الدورات', 'courses'], ['trainers', 'المدرّبون', 'team'], ['live', 'الدورات الحيّة', 'courses'], ['demand', 'ما يطلبه الناس', 'courses'],
+        'courses': [['courses', 'الدورات', 'courses'], ['live', 'الدورات الحيّة', 'courses'], ['demand', 'ما يطلبه الناس', 'courses'],
                     ['offers', 'عروض الأسعار', 'courses'], ['course', 'صفحة الدورة', 'courses']],
         'books': [['offers', 'مراجعة العروض', 'v2b_offers'], ['requests', 'طلبات القرّاء', 'v2b_requests'], ['books', 'الكتب', 'knowledge'], ['ours', 'كتبنا', 'v2s_books_ours']],
         'market': [['requests', 'الطلبات', 'market'], ['all', 'كل الطلبات', 'v2s_market_all'], ['demand', 'ماذا يطلب الناس', 'v2s_market_demand'], ['manage', 'إدارة السوق', 'v2s_market_v4']],
@@ -140,7 +140,7 @@ def test_no_orphan_tab_each_tab_names_a_real_module_and_recognises_itself():
 def test_every_old_module_has_a_tab_that_shows_it_so_nothing_is_lost():
     keys = set(_module_keys()) | {'home'}
     hosted = _node("console.log(JSON.stringify([...new Set(L.SECTIONS.flatMap(s=>s.tabs.map(t=>t.mod)))]))")
-    absorbed = set(_redirects()) | {'users_tag'}
+    absorbed = set(_redirects()) | {'users_tag', 'invites'}      # «invites» صار فلتر «طلبوا دعوة» داخل الدعوات (sectionFor يحوّله)
     for k in keys - absorbed:
         assert k in hosted, 'شاشة قديمة بلا تبويب يستضيفها: ' + k
 
@@ -164,7 +164,7 @@ def test_inner_screen_state_picks_the_right_tab_and_unknown_state_stays_put():
         ('inbox', {'activeFilter': 't:disputes'}, 'disputes', 'all'), ('inbox', {'activeFilter': 't:legacy'}, 'disputes', 'all'),
         ('inbox', {'activeFilter': 't:messages'}, 'people', 'messages'), ('inbox', {'activeFilter': 'all'}, 'home', 'board'),
         ('inbox', {'activeFilter': 'human'}, 'people', 'messages'), ('inbox', {'activeFilter': 't:money'}, 'people', 'messages'),    # R24 م٢: «كل الوارد» اتشال؛ فلتر بلا تبويب (من غير تلميح) بيقع على أول تبويب بموديول الوارد
-        ('team', {'teamTab': 'trainers'}, 'courses', 'trainers'), ('team', {'teamTab': 'experts'}, 'files', 'experts'),
+        ('team', {'teamTab': 'trainers'}, 'people', 'trainers'), ('team', {'teamTab': 'experts'}, 'files', 'experts'),
         ('escrow', {'escTab': 'manual'}, 'company', 'legacy'), ('escrow', {'escTab': 'disputes'}, 'company', 'legacy'),
         ('finance', {'finTab': 'packages'}, 'company', 'legacyfin'), ('finance', {'finTab': 'withdrawals'}, 'company', 'legacyfin'),
         ('topics', {'topicsTab': 'tutorials'}, 'content', 'tutorials'), ('topics', {'topicsTab': 'news'}, 'content', 'news'),
@@ -180,7 +180,7 @@ def test_inner_screen_state_picks_the_right_tab_and_unknown_state_stays_put():
       L.sectionFor('team',{teamTab:'admins'},{section:'courses',tab:'trainers'}),
       L.sectionFor('team',{teamTab:'admins'},{section:'files',tab:'experts'}),
       L.sectionFor('team',{teamTab:'admins'})].map(m=>[m.section,m.tab])))""")
-    assert stay == [['courses', 'trainers'], ['files', 'experts'], ['files', 'experts']]
+    assert stay == [['files', 'experts'], ['files', 'experts'], ['files', 'experts']]      # 2026-12-09: «courses ⇐ trainers» لم يعد تبويبًا (نُقل إلى الناس)
 
 
 @needs_node
@@ -218,7 +218,7 @@ def test_addresses_without_a_tab_or_with_garbage_fall_back_safely():
 def test_old_links_land_on_their_section_with_the_right_tab():
     # R24 م٢ (اتغيّر): الروابط القديمة بتهبط على بيوتها الجديدة (المالية والضمان القديمين ⇒ الشركة ‹ السجلات القديمة · التقارير ⇒ التسويق · العقل ⇒ الشركة · الوارد ⇒ اللوحة)
     links = {'#finance': ('company', 'legacyfin'), '#packages': ('company', 'legacyfin'), '#messages': ('people', 'messages'),
-             '#invites': ('people', 'invites'), '#users': ('people', 'users'), '#escrow': ('company', 'legacy'),
+             '#invites': ('people', 'pipeline'), '#users': ('people', 'users'), '#escrow': ('company', 'legacy'),
              '#courses': ('courses', 'courses'), '#team': ('files', 'experts'), '#market': ('market', 'requests'),
              '#knowledge': ('books', 'books'), '#topics': ('content', 'pipeline'), '#tutorials': ('content', 'tutorials'),
              '#marketing': ('marketing', 'campaigns'), '#analysis': ('marketing', 'report'), '#ai': ('company', 'helpers'),

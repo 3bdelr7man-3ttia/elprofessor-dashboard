@@ -175,6 +175,25 @@ def test_a_platform_failure_is_surfaced_not_swallowed_as_empty(ctx):
     assert ctx['client'].get('/api/invites', headers=ctx['admin']).status_code == 500
 
 
+def test_launch_invitees_proxy_forwards_to_the_launch_bridge_path_and_clamps(ctx):
+    ctx['replies'][('GET', '/api/bridge/launch/invitees')] = FakeResp(200, [{'invite': {'id': 'L1', 'kind': 'founder'}}])
+    r = ctx['client'].get('/api/launch-invitees?limit=99999', headers=ctx['admin'])
+    assert r.status_code == 200
+    call = ctx['sent'][-1]
+    assert call['method'] == 'GET' and call['path'] == '/api/bridge/launch/invitees'
+    assert call['params']['limit'] == 500
+    assert call['headers'].get('X-ELP-Metrics-Secret') == 'test-metrics-secret'
+    ctx['client'].get('/api/launch-invitees?limit=abc', headers=ctx['admin'])
+    assert ctx['sent'][-1]['params']['limit'] == 200
+
+
+def test_launch_invitees_proxy_needs_staff_and_surfaces_platform_errors(ctx):
+    assert ctx['client'].get('/api/launch-invitees').status_code in (401, 403)
+    assert ctx['client'].get('/api/launch-invitees', headers=ctx['trainer']).status_code in (401, 403)
+    ctx['replies'][('GET', '/api/bridge/launch/invitees')] = FakeResp(404, {'detail': 'Not Found'})
+    assert ctx['client'].get('/api/launch-invitees', headers=ctx['admin']).status_code == 404
+
+
 # ------------------------------------------------------------------------- creating an invite
 
 def test_create_forwards_email_name_and_the_actor(ctx):

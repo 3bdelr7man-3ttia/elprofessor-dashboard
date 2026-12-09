@@ -801,7 +801,7 @@ def _L(js):
 def test_section_entry_tabs_and_resolution():
     got = _L("const s=L.SECTIONS.find(x=>x.key==='courses');console.log(JSON.stringify({label:s.label,tabs:s.tabs.map(t=>[t.key,t.label,t.mod,!!t.hidden,t.st])}))")
     assert got['label'] == 'الدورات'       # R24 م٢ (اتغيّر): «الدورات والمدرّبون» بقت «الدورات» (المدرّبون تبويب جواها، وطلباتهم في «الناس»)
-    assert got['tabs'] == [['courses', 'الدورات', 'courses', False, {'courseTab': 'platform'}], ['trainers', 'المدرّبون', 'team', False, {'teamTab': 'trainers'}],
+    assert got['tabs'] == [['courses', 'الدورات', 'courses', False, {'courseTab': 'platform'}],
                            ['live', 'الدورات الحيّة', 'courses', False, {'courseTab': 'schedules'}], ['demand', 'ما يطلبه الناس', 'courses', False, {'courseTab': 'demand'}],
                            ['offers', 'عروض الأسعار', 'courses', False, {'courseTab': 'offers'}], ['course', 'صفحة الدورة', 'courses', True, {'courseTab': 'page'}]]      # R24 م٢: «كل السجلات» القديمة اتشالت
     cases = [('courses', {'courseTab': 'platform'}, None, 'courses'), ('courses', {'courseTab': 'schedules'}, None, 'live'), ('courses', {'courseTab': 'demand'}, None, 'demand'),
@@ -813,7 +813,8 @@ def test_section_entry_tabs_and_resolution():
     for c, g in zip(cases, out):
         assert g == ['courses', c[3]], c
     team = _L("""console.log(JSON.stringify([L.sectionFor('team',{teamTab:'trainers'}),L.sectionFor('team',{teamTab:'experts'}),L.sectionFor('team',{teamTab:'admins'},{section:'courses',tab:'trainers'})].map(m=>[m.section,m.tab])))""")
-    assert team == [['courses', 'trainers'], ['files', 'experts'], ['courses', 'trainers']]
+    # «المدرّبون» انتقلت إلى «الناس» (2026-12-09): الشاشة القديمة teamTab=trainers تهبط هناك، وبلا تبويب مدرّبين في الدورات يرجع «الفريق الإداري» لأول تبويب بنفس الموديول
+    assert team == [['people', 'trainers'], ['files', 'experts'], ['files', 'experts']]
 
 
 @needs_node
@@ -870,4 +871,4 @@ def test_dockerfiles_copy_our_files():
 def test_the_old_tests_were_edited_only_where_the_map_changed():
     d1b = _read('backend', 'tests', 'test_v2_d1b.py')
     assert "('courses', {'courseTab': 'demand'}, 'courses', 'demand')" in d1b
-    assert "['courses', 'الدورات', 'courses'], ['trainers', 'المدرّبون', 'team'], ['live', 'الدورات الحيّة', 'courses']" in d1b
+    assert "['courses', 'الدورات', 'courses'], ['live', 'الدورات الحيّة', 'courses']" in d1b
