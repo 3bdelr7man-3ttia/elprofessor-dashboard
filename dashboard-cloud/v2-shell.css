@@ -9,6 +9,8 @@ html.v2-noscroll,html.v2-noscroll body{overflow:hidden}
 /* —— قبل وصول رد المفتاح (لو كان مفتوحًا في آخر فتحة): لا ومضة للقائمة القديمة */
 .app.v2-pre .rail,.app.v2-pre #coPin,.app.v2-pre .railscrim{display:none!important}
 .app.v2-pre .main{visibility:hidden}
+/* أثناء الانتظار: سطر محايد في المنتصف بدل صفحة فارغة (الخط البطيء) */
+.app.v2-pre::before{content:'…جارٍ فتح غرفة التحكم';position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:600 15px 'IBM Plex Sans Arabic','Cairo',sans-serif;color:#6B665C;background:#F6F1EA;z-index:5}
 
 /* —— القالب العام: القائمة القديمة وكتلة الشركة المثبّتة مخفيّتان تمامًا */
 .app.v2-shell{background:#F7F3ED}

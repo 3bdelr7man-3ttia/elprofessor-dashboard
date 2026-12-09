@@ -2,7 +2,7 @@
 ElProfessor Management Dashboard - Backend API
 Flask + SQLAlchemy + SQLite (upgradeable to MySQL/PostgreSQL)
 """
-import os, json, datetime, hashlib, secrets, functools, logging, math, time, re, html
+import os, json, datetime, hashlib, secrets, functools, logging, math, time, re, html, threading
 from collections import deque
 from urllib.parse import quote
 from xml.sax.saxutils import escape as xesc
@@ -12284,6 +12284,43 @@ def health():
         }
     return jsonify(body)
 
+# الملفات النصّية للواجهة (≈٣٫٨ ميجا JS/HTML) كانت تُرسل بلا ضغط — على خطّ ضعيف التحميل يتعدّى الثواني الثماني فتنكشف القائمة القديمة.
+# نضغطها gzip مرّة لكل (ملف، تعديل، حجم) ونحتفظ بالنتيجة في الذاكرة. أي عطل هنا ⇒ الإرسال العادي كما كان.
+_GZ_TYPES = {'.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8',
+             '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml'}
+_GZ_CACHE = {}
+_GZ_LOCK = threading.Lock()
+
+
+def _static_gz(static_dir, path):
+    try:
+        ext = os.path.splitext(path)[1].lower()
+        if ext not in _GZ_TYPES or 'gzip' not in (request.headers.get('Accept-Encoding') or '').lower() or request.headers.get('Range'):
+            return send_from_directory(static_dir, path)
+        full = os.path.realpath(os.path.join(static_dir, path))
+        if not full.startswith(os.path.realpath(static_dir) + os.sep):
+            return send_from_directory(static_dir, path)
+        st = os.stat(full)
+        if st.st_size < 1024:
+            return send_from_directory(static_dir, path)
+        key = (full, st.st_mtime_ns, st.st_size)
+        with _GZ_LOCK:
+            hit = _GZ_CACHE.get(full)
+            if not hit or hit[0] != key:
+                import gzip as _gzip
+                with open(full, 'rb') as fh:
+                    blob = _gzip.compress(fh.read(), compresslevel=6)
+                hit = (key, blob)
+                _GZ_CACHE[full] = hit
+        etag = '"%x-%x-gz"' % (st.st_mtime_ns, st.st_size)
+        headers = {'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding', 'ETag': etag, 'Cache-Control': 'no-cache'}
+        if etag in (request.headers.get('If-None-Match') or ''):
+            return Response(status=304, headers=headers)
+        return Response(hit[1], mimetype=None, content_type=_GZ_TYPES[ext], headers=headers)
+    except Exception:  # noqa: BLE001
+        return send_from_directory(static_dir, path)
+
+
 @app.route('/', defaults={'path': ''})
 @app.route('/<path:path>')
 def serve_frontend(path):
@@ -12295,10 +12332,10 @@ def serve_frontend(path):
     ):
         requested = os.path.join(static_dir, path)
         if path and os.path.exists(requested) and not os.path.isdir(requested):
-            return send_from_directory(static_dir, path)
+            return _static_gz(static_dir, path)
         index_path = os.path.join(static_dir, 'index.html')
         if os.path.exists(index_path):
-            return send_from_directory(static_dir, 'index.html')
+            return _static_gz(static_dir, 'index.html')
     return jsonify({'status': 'ok', 'message': 'ElProfessor Dashboard API is running'})
 
 
