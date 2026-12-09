@@ -844,7 +844,7 @@
         // R35: «أخرى» ⇒ القبول بنافذة يختار فيها المؤسس الصفة (خبير · مدرّب · الاثنان · مقدّم خدمة) — قرار المؤسس 2026-11-18.
         card.primary = str(r.trJoin) === 'other' && !trAdd
           ? { label: 'اقبل واختر صفته', act: act({ do: 'approve_other' }) }
-          : { label: trAdd ? 'اقبل الصفة' : 'اقبل الطلب', act: act({ do: 'decide', action: 'approve' }) };
+          : { label: trAdd ? 'اقبل الصفة' : 'اقبل الطلب', act: act({ do: 'decide', action: 'approve', confirm: 'trainer' }) };
         card.secondary = { label: 'ارفض بسبب', act: act({ do: 'reject_reason' }) };
         // R35: القرار الثالث «اطلب معلومات» (كان لطلبات تقديم الخدمة بس): رسالة لصاحب الطلب والطلب يفضل مفتوح.
         card.edit = { label: 'اطلب معلومات', act: act({ do: 'request_info' }) };
@@ -1303,7 +1303,7 @@
   }
 
   var HB_LABEL = { tick_last: 'الفحص الدوري', remind_last: 'التذكيرات', sla_last: 'مهل الملفات', backup_last: 'النسخ الاحتياطي',
-                   invite_reminders_last: 'تذكير الدعوات', coach_stalled_last: 'متابعة المتعثرين' };
+                   coach_stalled_last: 'متابعة المتعثرين' };
 
   // —— تنبيهات الصحة بالفصحى: ⛔ نصوص المنصة (`queue.alerts`) لا تُعرض كما وصلت أبدًا — فيها عامية وإيموجي وأرقام لاتينية
   // وأحيانًا اسم الشاشة. كل تنبيه معروف يُعاد بناؤه من عدده، وغير المعروف يُلخَّص بجملة ثابتة (لا يُطبع نصّه).
@@ -3482,8 +3482,8 @@
   }
 
   // —— القواعد
-  var BR_PLATFORM_LABEL = { sla: 'حارس المهلة والاسترداد', remind: 'تذكيرات المواعيد', tick: 'ساعة الدورات الحيّة', invite_reminders: 'تذكير أصحاب الدعوات', coach: 'متابعة المتدرّبين المتوقّفين' };
-  var BR_HB = { sla: 'sla_last', remind: 'remind_last', tick: 'tick_last', invite_reminders: 'invite_reminders_last', coach: 'coach_stalled_last' };
+  var BR_PLATFORM_LABEL = { sla: 'حارس المهلة والاسترداد', remind: 'تذكيرات المواعيد', tick: 'ساعة الدورات الحيّة', coach: 'متابعة المتدرّبين المتوقّفين' };
+  var BR_HB = { sla: 'sla_last', remind: 'remind_last', tick: 'tick_last', coach: 'coach_stalled_last' };
   var BR_GROUPS = [['files', 'ملفات الخبراء والاستشارات'], ['courses', 'الدورات'], ['people', 'الناس'], ['content', 'المحتوى']];
   // الصفوف بالترتيب: [المفتاح، المجموعة، العنوان، التشغيل (run)، الوجهة]
   var BR_ROWS = [
@@ -3500,7 +3500,6 @@
     ['live', 'courses', 'الدورات المباشرة', 'tick', 'courses'],
     ['session_remind', 'courses', 'تذكير مواعيد الجلسات', 'remind', 'courses'],
     ['coach', 'courses', 'متابعة المتعلّمين المتوقّفين', 'coach', 'courses'],
-    ['invite_remind', 'people', 'تذكير الدعوات المنتظرة', 'invite_reminders', 'invites'],
     ['invite_approval', 'people', 'دعوات الأجيال البعيدة', null, 'invites'],
     ['comments', 'content', 'التعليقات على الموضوعات', null, 'content']
   ];
@@ -3517,7 +3516,6 @@
     live: 'عندما يكتمل العدد في موعده، تُفتح مهلة الدفع وحدها. وإن لم يكتمل، تنتظر الدورة قرارك.',
     session_remind: 'عندما تقترب جلسة، يصل تذكير إلى كل مشارك.',
     coach: 'عندما يتوقف متعلّم عن دورته مدة، تصله رسالة تشجيع وحدها، ولا تتكرر له قبل مهلة.',
-    invite_remind: 'عندما يطول انتظار دعوة، يصل تذكير إلى المدعو أو إلى صاحب الدعوة.',
     comments: 'عندما يكون التعليق في الموضوع وبلا إساءة، يُنشر وحده. وغير ذلك ينتظر مراجعة.'
   };
   var BR_ALWAYS = { unclaimed_refund: 1, consult_refund: 1, release: 1, case_release: 1, urgent: 1 };
@@ -5979,7 +5977,7 @@
     } else if (col === 'joined') {
       it.primary = email ? { label: 'افتح صفحة الشخص', act: { do: 'person', email: email } } : detail;
     } else {
-      it.primary = { label: 'أعِد إصدارها', act: { do: 'sheet', sheet: 'reissue' } }; it.secondary = [detail];
+      it.primary = detail;
     }
     return it;
   }
@@ -6118,7 +6116,7 @@
         var extra = str(w.note) ? ['سبب الطلب: ' + shorten(w.note, 140)] : [];
         visTickets.push({ id: 'waitlist:' + w.id, kind: 'waitlist', tag: 'من قائمة الانتظار', age: isNaN(at) ? '' : agoText(at, now), title: str(w.name) || 'بلا اسم', sub: sub,
           brain: 'طلب دعوة من الموقع ولا يملك حسابًا بعد', reason: '', warn: '', extra: extra, link: null, ts: at, ref: w,
-          primary: { label: 'أرسل دعوة', act: { do: 'sheet', sheet: 'phone' } }, secondary: [{ label: 'التفاصيل', act: { do: 'sheet', sheet: 'waitlist' } }] });
+          primary: { label: 'افتح دعوات الخبراء', act: { do: 'link', url: 'https://app.elprofessor.net/#launch-admin' } }, secondary: [{ label: 'التفاصيل', act: { do: 'sheet', sheet: 'waitlist' } }] });
       });
     }
     visTickets.sort(byOld);

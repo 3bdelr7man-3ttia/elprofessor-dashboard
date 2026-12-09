@@ -263,13 +263,9 @@ def flow_requests(browser, h, pre, vp, mobile):
     page.click('.v2p-t[data-id="founding:fl-1"] .v2p-strip')
     sheet_wait(page)
     pshot(page, pre + '05-founding-sheet.jpg')
-    page.click('#v2pmMk')
-    page.wait_for_selector('#v2pmName')
-    expect(page.input_value('#v2pmName') == 'د. ثابت أبو الروس' and page.input_value('#v2pmPhone') == '+970599000000' and page.input_value('#v2pmMail') == 'thabit@example.test',
-           pre + '05: بيانات الدعوة من المؤسس: %r' % [page.input_value('#v2pmName'), page.input_value('#v2pmPhone')])
+    href = page.get_attribute('#epModal a[href^="https://app.elprofessor.net/"]', 'href')
+    expect(href == 'https://app.elprofessor.net/#launch-admin' and not page.query_selector('#v2pmMk'), pre + '05: رابط دعوات الخبراء بدل «أنشئ دعوة»: %r' % href)
     pshot(page, pre + '05b-founding-invite.jpg')
-    page.click('#v2pmBack')
-    page.wait_for_selector('#v2pmMk')
     page.keyboard.press('Escape')
     page.click('#epModal [data-x]')
     page.wait_for_function("() => !document.getElementById('epModal')", timeout=8000)
@@ -300,7 +296,7 @@ def flow_pipeline(browser, h, pre, vp, mobile):
     expect([n[1] for n in info['nums']] == ['٩', '٥', '٢', '٢'], pre + '07: قيم الأرقام %r' % info['nums'])
     expect([c[0] for c in info['cols']] == ['waiting', 'journey', 'joined', 'stopped'] and [c[1] for c in info['cols']] == ['٢', '٣', '١', '٣'], pre + '07: أعمدة الدعوات %r' % info['cols'])
     expect(dict((c[0], c[2]) for c in info['cols'])['joined'] == 1 and info['all'] == ['اعرض الكل (٢)'], pre + '07: «انضمّ» آخر ٧ أيام فقط %r %r' % (info['cols'], info['all']))
-    expect(info['main'] == ['+ دعوة جديدة'] and info['gear'] and not info['refresh'], pre + '07: زرّ واحد رئيسي وترس بلا «حدّث» %r' % info['main'])
+    expect(info['main'] == ['افتح دعوات الخبراء'] and info['gear'] and not info['refresh'], pre + '07: زرّ واحد رئيسي وترس بلا «حدّث» %r' % info['main'])
     expect('اختيار الصفة ٤' in info['steps'] and 'الشروط ٣' in info['steps'], pre + '07: سطر الخطوات %r' % info['steps'])
     expect(info['seg'] == ['تنتظر', 'في الطريق', 'انضمّ', 'توقّفت'], pre + '07: عناوين الأعمدة القصيرة %r' % info['seg'])
     if mobile:
@@ -326,39 +322,10 @@ def flow_pipeline(browser, h, pre, vp, mobile):
     pshot(page, pre + '08-inviter-filter.jpg')
     page.select_option('#v2pinv', 'all')
     page.wait_for_timeout(300)
-    # دعوة جديدة ثم ورقة الرابط
+    # لا إنشاء دعوة من هنا: رابط واحد إلى شاشة المنصة
     n0 = len(ef.writes)
-    page.click('.v2p-top [data-a="new-invite"]')
-    sheet_wait(page)
-    page.click('#v2pmGo')
-    expect(page.inner_text('#epModal .v2pm-err').strip() != '', pre + '09: دعوة بلا اسم ما اتحذّرتش')
-    page.fill('#v2pmName', 'سيف الدين عادل')
-    page.fill('#v2pmPhone', '+201001112222')
-    pshot(page, pre + '09-new-invite.jpg')
-    expect(len(ef.writes) == n0, pre + '09: كتابة قبل الضغط')
-    page.click('#v2pmGo')
-    page.wait_for_selector('#v2pmLink')
-    w = [x for x in ef.writes[n0:] if x[1] == '/api/bridge/invites']
-    expect(len(w) == 1 and w[0][2].get('phone') == '+201001112222' and w[0][2].get('name') == 'سيف الدين عادل', pre + '09: كتابة الدعوة %r' % w)
-    expect(page.input_value('#v2pmLink').startswith('https://example.test/i/inv-new'), pre + '09: رابط الدعوة')
-    pshot(page, pre + '09b-invite-link.jpg')
-    wa_href = page.get_attribute('#v2pmWa', 'href')
-    expect(wa_href.startswith('https://wa.me/201001112222?text='), pre + '09: واتساب بالرقم %r' % wa_href)
-    page.click('#v2pmDone')
-    page.wait_for_function("() => !document.getElementById('epModal')", timeout=8000)
-    page.wait_for_timeout(500)
-    # تفصيل دعوة (ورقة طويلة)
-    if mobile:
-        page.click('.v2d-segb[data-col="journey"]')
-    page.click('.v2p-t[data-id="inv-o2"] .v2p-strip')
-    sheet_wait(page)
-    page.wait_for_function("() => document.querySelector('#epModal .v2pm-tl')", timeout=8000)
-    det = page.inner_text('#epModal')
-    for want_ in ('الخط الزمني', 'تجربة المثال', 'المثال', 'المساعد', 'صاحب الدعوة', 'الحكم', 'ناقصة', 'التصحيح', 'الاقتراح', 'نزاعات العمل والتعويضات'):
-        expect(want_ in det, pre + '10: «%s» مش في تفصيل الدعوة' % want_)
-    pshot(page, pre + '10-invite-detail.jpg', sheet_side=True)
-    page.click('#epModal [data-x]')
-    page.wait_for_function("() => !document.getElementById('epModal')", timeout=8000)
+    expect(page.get_attribute('.v2p-top a.v2p-btn1', 'href') == 'https://app.elprofessor.net/#launch-admin' and not page.query_selector('[data-a="new-invite"]'), pre + '09: رابط دعوات الخبراء بدل «دعوة جديدة»')
+    expect(len(ef.writes) == n0, pre + '09: كتابة بلا ضغط')
     # سحب: ورقة تأكيد ثم كتابة
     if mobile:
         page.click('.v2d-segb[data-col="waiting"]')
@@ -371,16 +338,13 @@ def flow_pipeline(browser, h, pre, vp, mobile):
     page.wait_for_function("() => !document.getElementById('epModal')", timeout=15000)
     expect(len([x for x in ef.writes[n0:] if x[1].endswith('/invites/inv-p1/revoke')]) == 1, pre + '10: كتابة السحب')
     page.wait_for_timeout(500)
-    # إعادة إصدار: توقفت
+    # لا إعادة إصدار: الدعوة الموقوفة تفتح التفاصيل فقط
     if mobile:
         page.click('.v2d-segb[data-col="stopped"]')
     page.click('.v2p-t[data-id="inv-x3"] [data-w="p"]')
     sheet_wait(page)
-    n0 = len(ef.writes)
-    page.click('#v2pmGo')
-    page.wait_for_selector('#v2pmLink', timeout=15000)
-    expect(len([x for x in ef.writes[n0:] if x[1].endswith('/invites/inv-x3/reissue')]) == 1, pre + '10: كتابة إعادة الإصدار')
-    page.click('#v2pmDone')
+    expect(not page.query_selector('#v2pmReissue'), pre + '10: زرّ إعادة الإصدار ما زال ظاهرًا')
+    page.click('#epModal [data-x]')
     page.wait_for_function("() => !document.getElementById('epModal')", timeout=8000)
     # الإعدادات
     page.click('.v2p-gear')

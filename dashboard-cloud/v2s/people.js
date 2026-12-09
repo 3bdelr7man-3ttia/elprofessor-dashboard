@@ -129,6 +129,9 @@
     if (!email) return esc(name);
     return '<a class="v2p-person" href="' + esc(personHref(email)) + '" data-person="' + esc(email) + '">' + esc(name) + '</a>';
   }
+  // الدعوات الجديدة تُرسل من شاشة «دعوات الخبراء» في المنصة، لا من هنا.
+  var PLATFORM_INVITES_URL = 'https://app.elprofessor.net/#launch-admin';
+  function platformInvitesLink(cls) { return '<a class="' + cls + '" href="' + PLATFORM_INVITES_URL + '" target="_blank" rel="noopener">افتح دعوات الخبراء</a>'; }
   function emptyCard(title, extra) {
     return '<div class="v2p-empty"><img src="' + img('people') + '" alt=""><b>' + esc(title) + '</b>' + (extra || '') + '</div>';
   }
@@ -291,7 +294,7 @@
       c.countText = PL.state === 'ready' ? ar(c.count) : (PL.state === 'loading' ? '…' : '—'); });
     var brain = PL.state === 'ready' ? PL.brain : [PL.state === 'loading' ? '…جارٍ الجلب' : NA];
     var head = '<div class="v2p-top"><div class="v2p-brain tall">' + BRAIN + '<div class="v2p-bl">' + brain.map(function (l, i) { return '<span' + (i ? ' class="s"' : '') + '>' + esc(l) + '</span>'; }).join('') + '</div></div>'
-      + '<div class="v2p-topacts"><button type="button" class="v2p-btn1 inline" data-a="new-invite">+ دعوة جديدة</button><button type="button" class="v2p-gear" data-a="settings" aria-label="إعدادات الدعوة" title="إعدادات الدعوة">' + GEAR + '</button></div></div>';
+      + '<div class="v2p-topacts">' + platformInvitesLink('v2p-btn1 inline') + '<button type="button" class="v2p-gear" data-a="settings" aria-label="إعدادات الدعوة" title="إعدادات الدعوة">' + GEAR + '</button></div></div>';
     var sub = PL.partial ? ' (من آخر ' + ar(PL.partial.shown) + ' دعوة)' : '';
     var steps = PL.steps.map(function (s2) { return s2.label + ' ' + (s2.n == null ? NA : ar(s2.n)); }).join('، ');
     var awaitingLink = '<a class="v2p-lnk" href="' + esc('#s/people/invites') + '" data-a="goto-requests">افتح الطلبات</a>';
@@ -305,7 +308,7 @@
     if (PL.state === 'failed') strips += '<div class="v2p-warn" role="status">تعذّر جلب: الدعوات — القائمة ناقصة وليس معناه أنه لا شيء</div>';
     var body;
     if (PL.state === 'ready' && (inv.rows || []).length === 0) {
-      body = emptyCard('لم تُرسل أي دعوة بعد', '<button type="button" class="v2p-btn1 inline" data-a="new-invite">+ دعوة جديدة</button>');
+      body = emptyCard('لا توجد دعوات في القائمة', '<p class="v2p-none">الدعوات تُرسل من شاشة دعوات الخبراء في المنصة.</p>' + platformInvitesLink('v2p-btn1 inline'));
     } else if (PL.state === 'loading') {
       body = '<div class="v2p-cols cols4">' + PIPE_ORDER.map(function (k) { return colHtml(k, Object.assign({}, PL.cols[k], { state: 'loading' }), 'pipeline', 'wait', ''); }).join('') + '</div>';
     } else if (PL.state !== 'ready') {
@@ -414,7 +417,7 @@
     S.rawN = raw ? raw.length : 0;
     var skel = v.querySelector('.v2p[data-tab="users"]');
     if (!skel) {
-      v.innerHTML = '<div class="v2p" data-tab="users"><div class="v2p-top"><p class="v2p-brain" id="v2pUHead"></p><button type="button" class="v2p-btn2" data-a="new-invite">+ دعوة جديدة</button></div>'
+      v.innerHTML = '<div class="v2p" data-tab="users"><div class="v2p-top"><p class="v2p-brain" id="v2pUHead"></p>' + platformInvitesLink('v2p-btn2') + '</div>'
         + '<div class="v2p-search"><label for="v2pq" class="v2p-sr">ابحث عن حساب</label><input id="v2pq" type="search" autocomplete="off" placeholder="ابحث بالاسم أو البريد أو الهاتف" dir="auto" aria-describedby="v2pUStatus">'
         + '<p class="v2p-sline" id="v2pUStatus" role="status"></p></div><div id="v2pUBody"></div></div>';
       var inp = q('#v2pq', v);
@@ -619,7 +622,8 @@
   function waitlistScreen(w) {
     showScreen({ title: w.name || 'بلا اسم', build: function () {
       return { html: kvRows([['البريد', w.email, true], ['الهاتف', w.phone, true], ['الصفة', dash(w.roleLabel)], ['التخصص', dash(w.specialtyLabel)], ['البلد', dash(w.countryLabel)], ['سبب الطلب', w.note], ['التاريخ', w.at ? fmtWhen(w.at) : '']])
-        + acts(btn('v2pmInv', 'أرسل دعوة', 'v2p-btn1'), btn('v2pmClose', 'إغلاق')),
+        + '<p class="v2pm-lead">الدعوة تُرسل من شاشة دعوات الخبراء في المنصة.</p>'
+        + acts(platformInvitesLink('v2p-btn1'), btn('v2pmInv', 'افتح الحساب'), btn('v2pmClose', 'إغلاق')),
         wire: function (root) { q('#v2pmInv', root).onclick = function () { phoneScreen(w); }; q('#v2pmClose', root).onclick = closeSheet; } };
     } });
   }
@@ -655,12 +659,10 @@
         if (d.k === 'لينكدإن') { var u = safeHttps(d.v); return [d.k, u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">فتح الرابط</a>' : '', true, true]; }
         return [d.k, d.k === 'واتساب' ? String(d.v) : String(d.v).replace(/\d/g, function (x) { return '٠١٢٣٤٥٦٧٨٩'.charAt(+x); }), d.k === 'واتساب'];
       });
-      var wa = ''; (row.details || []).forEach(function (d) { if (d.k === 'واتساب') wa = d.v; });
       var h = kvRows([['البريد', row.email, true]].concat(det.map(function (d) { return d[3] ? [d[0], d[1], false, true] : d; }))) + '<p class="v2pm-lead">' + esc(L.v2Card(row, { now: now() }).reason) + '</p>' + errBox()
-        + acts(btn('v2pmGo', L.v2Card(row, { now: now() }).primary.label, 'v2p-btn1'), btn('v2pmMk', 'أنشئ دعوة بهذه البيانات'), btn('v2pmNo', 'ليس مناسبًا', 'v2p-btn3'));
+        + acts(btn('v2pmGo', L.v2Card(row, { now: now() }).primary.label, 'v2p-btn1'), platformInvitesLink('v2p-btn2'), btn('v2pmNo', 'ليس مناسبًا', 'v2p-btn3'));
       return { html: h, wire: function (root) {
         q('#v2pmGo', root).onclick = function () { runBtn(root, this, function () { return ep().decideInboxItem(row, 'approve', null, ''); }, closeSheet); };
-        q('#v2pmMk', root).onclick = function () { newInviteScreen({ name: row.who || '', phone: phoneOk(wa) ? String(wa).replace(/[^\d+]/g, '') : '', email: row.email || '' }, sc); };
         q('#v2pmNo', root).onclick = function () { rejectFoundingScreen(row, sc); };
       } };
     } };
@@ -690,7 +692,6 @@
   }
 
   // ------------------------------------------------------------------ الدعوات: جديدة · رابط · سحب · إعادة إصدار · رفض · تفصيل
-  function phoneOk(v) { return digits(v).length >= 8; }
   function linkScreen(name, link, phone) {
     showScreen({ title: 'رابط الدعوة لـ' + (name || 'صاحب الدعوة'), build: function () {
       var l = safeHttps(link);
@@ -703,55 +704,28 @@
       } };
     } });
   }
-  function newInviteScreen(pre, back) {
-    pre = pre || {};
-    var sc = { title: 'دعوة جديدة', build: function () {
-      return { html: fld('الاسم', 'v2pmName', { value: pre.name, max: 120 }) + fld('رقم واتساب', 'v2pmPhone', { value: pre.phone, type: 'tel', ltr: true, mode: 'tel', hint: 'تُفتح الدعوة بهذا الرقم وحده' })
-        + fld('البريد (اختياري)', 'v2pmMail', { value: pre.email, type: 'email', ltr: true }) + fld('ملاحظة لك (اختياري)', 'v2pmNote', { area: true, max: 300 }) + errBox()
-        + acts(btn('v2pmGo', 'أنشئ الرابط', 'v2p-btn1'), btn('v2pmBack', 'رجوع')),
-        wire: function (root) {
-          q('#v2pmBack', root).onclick = function () { backOrClose(back); };
-          q('#v2pmGo', root).onclick = function () {
-            var name = q('#v2pmName', root).value.trim(), phone = q('#v2pmPhone', root).value.trim(), mail = q('#v2pmMail', root).value.trim(), note = q('#v2pmNote', root).value.trim();
-            var er = q('.v2pm-err', root);
-            if (name.length < 2) { er.textContent = 'اكتب اسم صاحب الدعوة'; return; }
-            if (!phoneOk(phone)) { er.textContent = 'اكتب رقم واتساب صالحًا (٨ أرقام على الأقل)'; return; }
-            runBtn(root, this, function () { return PX.call({ path: '/invites', body: { name: name, email: mail, phone: phone, note: note }, reload: ['invites'] }); },
-              function (res) { var r = res.data || {}; linkScreen(name, r.link || r.invite_url || (r.invite && (r.invite.link || r.invite.invite_url)) || '', phone); });
-          };
-        } };
-    } };
-    showScreen(sc);
-  }
+  // الصفوف لا تُفرّق هنا بين زائر مسجّل وطلب عادي: الزر يفتح الحساب إن كان زائرًا مسجّلًا، وغير ذلك يردّ الخادم برسالته.
   function phoneScreen(w) {
-    var known = phoneOk(w.phone);
-    showScreen({ title: 'رقم واتساب لصاحب الدعوة', build: function () {
-      return { html: '<p class="v2pm-lead">' + (known ? 'هذا الرقم المكتوب في الطلب. تُربط الدعوة به ولا يفتحها غيره. أكّده أو عدّله.' : 'لا يوجد رقم واتساب صالح في الطلب. اكتب الرقم الذي سترسل عليه الدعوة.') + '</p>'
-        + fld('رقم واتساب', 'v2pmPhone', { value: w.phone, type: 'tel', ltr: true, mode: 'tel' }) + errBox() + acts(btn('v2pmGo', 'أنشئ الرابط', 'v2p-btn1'), btn('v2pmBack', 'رجوع')),
-        wire: function (root) {
-          q('#v2pmBack', root).onclick = closeSheet;
-          q('#v2pmGo', root).onclick = function () {
-            var phone = q('#v2pmPhone', root).value.trim();
-            if (!phoneOk(phone)) { q('.v2pm-err', root).textContent = 'اكتب رقم واتساب صالحًا (٨ أرقام على الأقل)'; return; }
-            runBtn(root, this, function () { return PX.call({ path: '/waitlist/' + encodeURIComponent(w.id) + '/invite', body: { phone: phone }, reload: ['waitlist', 'invites'] }); },
-              function (res) { var r = res.data || {}; linkScreen(w.name, r.link || r.invite_url || (r.invite && (r.invite.link || r.invite.invite_url)) || '', phone); });
-          };
-        } };
-    } });
+    confirmScreen({ title: 'فتح الحساب', back: null, label: 'افتح الحساب',
+      lead: 'سيُفتح حساب ' + (w.name || 'صاحب الطلب') + ' مباشرة إن كان زائرًا مسجّلًا. غير ذلك تُرسل الدعوة من شاشة دعوات الخبراء في المنصة.',
+      run: function () { return PX.call({ path: '/waitlist/' + encodeURIComponent(w.id) + '/invite', body: { phone: String(w.phone || '') }, reload: ['waitlist', 'invites'] }); },
+      onOk: function (res) {
+        var r = res.data || {}, link = r.link || r.invite_url || (r.invite && (r.invite.link || r.invite.invite_url)) || '';
+        if (link) linkScreen(w.name, link, w.phone || ''); else closeSheet();
+      } });
   }
   function rejectInviteScreen(r, back) {
     confirmScreen({ title: 'رفض دعوة', lead: 'سيُرفض طلب دعوة ' + (r.name || 'صاحب الدعوة') + '. لن يعمل الرابط، ولن تُحسب من حصة الداعي.', back: back, label: 'ارفض الدعوة', danger: true,
       body: fld('سبب الرفض — يقرؤه الداعي كما تكتبه (اختياري)', 'v2pmReason', { area: true, max: 300 }),
       run: function (root) { return PX.call({ path: '/invites/' + encodeURIComponent(r.id) + '/reject', body: { note: q('#v2pmReason', root).value.trim() }, reload: ['invites'] }); } });
   }
+  function approveInviteScreen(r, back) {
+    confirmScreen({ title: 'قبول الطلب', lead: 'سيُقبل طلب دعوة ' + (r.name || 'صاحب الدعوة') + '، ويعمل رابط الدعوة بعد القبول.', back: back, label: 'اقبل الطلب',
+      run: function () { return PX.call({ path: '/invites/' + encodeURIComponent(r.id) + '/approve', body: {}, reload: ['invites'] }); } });
+  }
   function revokeScreen(r, back) {
     confirmScreen({ title: 'سحب دعوة', lead: 'ستُسحب دعوة ' + (r.name || 'صاحب الدعوة') + '. يتوقف الرابط ولا يمكن إنشاء حساب به. يمكنك إرسال دعوة جديدة في أي وقت.', back: back, label: 'اسحب الدعوة', danger: true,
       run: function () { return PX.call({ path: '/invites/' + encodeURIComponent(r.id) + '/revoke', body: {}, reload: ['invites'] }); } });
-  }
-  function reissueScreen(r, back) {
-    confirmScreen({ title: 'إعادة إصدار الدعوة', lead: 'سيُنشأ رابط جديد لـ' + (r.name || 'صاحب الدعوة') + ' بمهلة جديدة، وتبدأ الرحلة من أولها. يبقى الرابط القديم متوقفًا، فأرسل الجديد بنفسك.', back: back, label: 'أعِد إصدارها',
-      run: function () { return PX.call({ path: '/invites/' + encodeURIComponent(r.id) + '/reissue', body: {}, reload: ['invites'] }); },
-      onOk: function (res) { var d = res.data || {}; linkScreen(r.name, d.link || d.invite_url || (d.invite && (d.invite.link || d.invite.invite_url)) || '', r.phone || ''); } });
   }
   var VERDICT = { correct: 'صحيحة', partly: 'ناقصة', wrong: 'خاطئة' };
   var TL = { created: 'إنشاء الدعوة', opened: 'فتح الرابط', email_bound: 'كتابة البريد', pain_seen: 'مشاهدة التعريف', exercised: 'تجربة المثال', declared: 'الموافقة على الشروط', registered: 'الانضمام' };
@@ -778,7 +752,6 @@
     if (st === 'registered' && r.email) a.push(btn('v2pmPerson', 'افتح صفحة الشخص', 'v2p-btn1'));
     var live = ['pending', 'opened', 'roles_chosen', 'pain_seen', 'exercised', 'declared'].indexOf(st) > -1;
     if (live) a.push(btn('v2pmRevoke', 'اسحب الدعوة', 'v2p-btn3'));
-    if (['expired', 'revoked', 'rejected'].indexOf(st) > -1 && !r.registered) a.push(btn('v2pmReissue', 'أعِد إصدارها', 'v2p-btn1'));
     return a.join('');
   }
   function inviteScreen(r) {
@@ -814,9 +787,8 @@
         set('v2pmCopy', function () { copyText(safeHttps(r.link), function () {}); });
         set('v2pmPerson', function () { closeSheet(); host().openPerson && host().openPerson(r.email); });
         set('v2pmRevoke', function () { revokeScreen(r, sc); });
-        set('v2pmReissue', function () { reissueScreen(r, sc); });
         set('v2pmRj', function () { rejectInviteScreen(r, sc); });
-        set('v2pmAp', function () { runBtn(root, q('#v2pmAp', root), function () { return PX.call({ path: '/invites/' + encodeURIComponent(r.id) + '/approve', body: {}, reload: ['invites'] }); }, closeSheet); });
+        set('v2pmAp', function () { approveInviteScreen(r, sc); });
       } };
     } };
     function load() {
@@ -1157,7 +1129,6 @@
       case 'reject_invite': return rejectInviteScreen(r, null);
       case 'invite': return inviteScreen(Object.assign({}, r, { stage: t.stage || r.stage }));
       case 'revoke': return revokeScreen(r, null);
-      case 'reissue': return reissueScreen(r, null);
       case 'reply': return replyScreen(t);
       case 'delete': return deleteMsgScreen(t);
     }
@@ -1213,7 +1184,6 @@
       case 'goto-pipeline': e.preventDefault(); return host().openSection && host().openSection('people', 'pipeline');
       case 'goto-requests': e.preventDefault(); return scrollToStrip(null);
       case 'tostrip': e.preventDefault(); return scrollToStrip(b.getAttribute('data-email'));
-      case 'new-invite': return newInviteScreen({}, null);
       case 'settings': return settingsScreen();
       case 'act': return doAct(S.items[id], actOf(S.items[id], b.getAttribute('data-w')));
       case 'sent': S.sent[id] = true; return void setTimeout(function () { if (isCurrent()) redraw(true); }, 80);

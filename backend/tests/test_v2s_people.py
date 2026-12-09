@@ -161,7 +161,7 @@ def test_ticket_buttons_follow_the_spec():
     vis = {t['id']: t for t in R['cols']['visitors']['items']}
     assert vis['visitor:pu-1']['primary'] == {'label': 'افتح المنصة للزائر', 'act': {'do': 'decide', 'action': 'approve'}}
     assert vis['visitor:pu-2']['primary'] == {'label': 'افتح وقرّر', 'act': {'do': 'sheet', 'sheet': 'visitor'}} and vis['visitor:pu-2']['warn'] == 'يحتاج مراجعة: إيميل بنقط'
-    assert vis['waitlist:w1']['primary']['label'] == 'أرسل دعوة' and vis['waitlist:w1']['secondary'][0]['label'] == 'التفاصيل'
+    assert vis['waitlist:w1']['primary'] == {'label': 'افتح دعوات الخبراء', 'act': {'do': 'link', 'url': 'https://app.elprofessor.net/#launch-admin'}} and vis['waitlist:w1']['secondary'][0]['label'] == 'التفاصيل'
     assert vis['waitlist:w1']['brain'] == 'طلب دعوة من الموقع ولا يملك حسابًا بعد' and vis['waitlist:w1']['extra'] == ['سبب الطلب: سبب']
     ap = R['cols']['approval']['items'][0]
     assert ap['primary']['label'] == 'وافق على الدعوة' and ap['secondary'][0]['label'] == 'ارفض' and ap['brain'] == 'تحتاج موافقتك قبل أن يعمل رابطها'
@@ -280,7 +280,7 @@ def test_every_stage_lands_in_its_column_and_awaiting_is_not_on_the_board():
     assert P['pct'] == {'opened': '٦٧٪ مما أُرسل', 'joined': '١١٪ مما أُرسل'}
     assert [(s['key'], s['n']) for s in P['steps']] == [('roles_chosen', 4), ('exercised', 3), ('declared', 2)]
     rej = [t for t in P['cols']['stopped']['items'] if t['id'] == 'n'][0]
-    assert rej['strip'] == 'رُفضت' and rej['teamNote'] == 'ملاحظة الفريق: الاسم ناقص' and rej['primary']['label'] == 'أعِد إصدارها'
+    assert rej['strip'] == 'رُفضت' and rej['teamNote'] == 'ملاحظة الفريق: الاسم ناقص' and rej['primary']['label'] == 'التفاصيل' and rej['primary']['act'] == {'do': 'sheet', 'sheet': 'invite'}
     w = P['cols']['waiting']['items'][0]
     assert w['primary']['label'] == 'انسخ الرابط' and [s['label'] for s in w['secondary']] == ['أرسل عبر واتساب', 'اسحب الدعوة']
     j = P['cols']['journey']['items'][0]
@@ -584,10 +584,10 @@ def test_every_write_path_exists_in_the_dashboard_api():
         assert p in API_JS, p
     # والمسارات نفسها بصيغة people.js
     for frag in ("'/pending-users/' + encodeURIComponent(id) + '/access'", "'/invites/' + encodeURIComponent(r.id) + '/reject'", "'/invites/' + encodeURIComponent(r.id) + '/revoke'",
-                 "'/invites/' + encodeURIComponent(r.id) + '/reissue'", "'/waitlist/' + encodeURIComponent(w.id) + '/invite'", "'/platform-users/' + encodeURIComponent(u.id) + '/role'",
+                 "'/waitlist/' + encodeURIComponent(w.id) + '/invite'", "'/platform-users/' + encodeURIComponent(u.id) + '/role'",
                  "'/platform-users/' + encodeURIComponent(u.id) + '/plan'", "'/platform-users/' + encodeURIComponent(u.id) + '/tags'", "'/platform-users/' + encodeURIComponent(u.id) + '/flag-test'",
                  "'/platform-trainers/' + encodeURIComponent(u.id) + '/deactivate'", "'/users/' + encodeURIComponent(u.id) + '/purge'", "'/messages/' + encodeURIComponent(t.rid) + '/reply'",
-                 "'/settings/founding'", "'/settings/invites'", "'/settings/invite-videos'", "path: '/invites',"):
+                 "'/settings/founding'", "'/settings/invites'", "'/settings/invite-videos'"):
         assert frag in PEOPLE_JS, frag
 
 
@@ -855,3 +855,47 @@ def test_the_css_is_scoped_and_the_old_look_classes_are_not_reused():
     for old in ('.kpi', '.panel', '.policy', '.inboxwrap', '.trow', '.filterbar'):
         assert old not in PEOPLE_CSS and old not in PEOPLE_JS
     assert '#9E2B4E' in PEOPLE_CSS and '#FBFAF7' in PEOPLE_CSS and '#21262E' in PEOPLE_CSS
+
+
+# ================================================================ تنظيف الدعوات القديمة (المنصة حذفت نظام الدعوة القديم)
+PLATFORM_URL = 'https://app.elprofessor.net/#launch-admin'
+
+
+def test_no_dead_invite_create_or_reissue_action_is_left_in_the_v2_ui():
+    logic = _read('dashboard-cloud', 'v2-logic.js')
+    for gone in ('new-invite', 'newInviteScreen', 'reissueScreen', 'v2pmReissue', "case 'reissue'", "'/reissue'", "path: '/invites',", 'أعِد إصدارها'):
+        assert gone not in PEOPLE_JS, gone
+    assert "sheet: 'reissue'" not in logic and 'أعِد إصدارها' not in logic
+    assert PEOPLE_JS.count(PLATFORM_URL) == 1 and 'platformInvitesLink(' in PEOPLE_JS and 'افتح دعوات الخبراء' in PEOPLE_JS
+    assert 'target="_blank" rel="noopener"' in PEOPLE_JS.split('function platformInvitesLink')[1].split('\n')[0]
+
+
+def test_the_waitlist_screen_points_to_the_platform_and_keeps_one_honest_open_account_button():
+    scr = PEOPLE_JS.split('function waitlistScreen')[1].split('function joinScreen')[0]
+    assert 'الدعوة تُرسل من شاشة دعوات الخبراء في المنصة.' in scr and 'platformInvitesLink(' in scr and "'افتح الحساب'" in scr and 'أرسل دعوة' not in scr
+    ph = PEOPLE_JS.split('function phoneScreen')[1].split('function rejectInviteScreen')[0]
+    assert "'/waitlist/' + encodeURIComponent(w.id) + '/invite'" in ph and 'confirmScreen(' in ph and 'else closeSheet()' in ph
+
+
+def test_approving_an_invite_request_asks_first():
+    assert "set('v2pmAp', function () { approveInviteScreen(r, sc); });" in PEOPLE_JS
+    fn = PEOPLE_JS.split('function approveInviteScreen')[1].split('function revokeScreen')[0]
+    assert "title: 'قبول الطلب'" in fn and "label: 'اقبل الطلب'" in fn and '/approve' in fn and 'confirmScreen(' in fn
+
+
+def test_the_trainer_accept_card_confirms_before_accepting():
+    logic = _read('dashboard-cloud', 'v2-logic.js')
+    assert "act({ do: 'decide', action: 'approve', confirm: 'trainer' })" in logic
+    home = _read('dashboard-cloud', 'v2-home.js')
+    assert "a.confirm !== 'trainer'" in home and 'سيُقبل طلب' in home
+
+
+@needs_node
+def test_apply_from_is_shown_in_arabic_never_as_a_raw_key():
+    src = API_JS.split('EP.applyFromLabel = function')[1].split('\n  };')[0] + '\n  };'
+    js = ('var EP = {}; EP.applyFromLabel = function' + src + "\nprocess.stdout.write(JSON.stringify([EP.applyFromLabel({apply_from:'launch_invite'}), "
+          "EP.applyFromLabel({apply_from:'launch_colleague'}), EP.applyFromLabel({apply_from:'launch_colleague', apply_from_name:'د. هالة'}), "
+          "EP.applyFromLabel({apply_from:'something_else'}), EP.applyFromLabel({})]));")
+    out = subprocess.run([NODE, '-e', js], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == ['دعوة خبير', 'دعوة زميل', 'د. هالة', '', '']
+    assert 'trFrom: applyFromLabel(ap)' in API_JS

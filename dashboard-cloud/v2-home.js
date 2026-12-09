@@ -907,9 +907,9 @@
   // النشر للناس (كتاب · عمل إبداعي · موضوع) وقبول طلب البرنامج: تأكيد باسم البند قبل ما يتنفّذ.
   var PUB_KIND = { book: 'الكتاب', creative: 'العمل الإبداعي', topic: 'الموضوع', program: 'طلب البرنامج' };
   function publishModal(c, a) {
-    var E = ep(), publish = a.confirm !== 'program';
+    var E = ep(), publish = a.confirm !== 'program' && a.confirm !== 'trainer', trainer = a.confirm === 'trainer';
     confirmModal({ title: publish ? 'تأكيد النشر' : 'قبول الطلب', cardId: c.id,
-      lead: (publish ? 'هتعتمد ' + esc(PUB_KIND[a.confirm] || 'البند') + ' وينزل للناس.' : 'هتقبل طلب البرنامج.') + ' اقرأه الأول لو لسه ما قرأتوش.',
+      lead: trainer ? 'سيُقبل طلب ' + esc(c.title) + '، ويُفتح حسابه بعد القبول.' : (publish ? 'هتعتمد ' + esc(PUB_KIND[a.confirm] || 'البند') + ' وينزل للناس.' : 'هتقبل طلب البرنامج.') + ' اقرأه الأول لو لسه ما قرأتوش.',
       rows: [[publish ? 'البند' : 'صاحب الطلب', c.title], ['التفاصيل', c.brain]], btn: c.primary.label, busy: 'جارٍ التنفيذ…',
       run: function () { return Promise.resolve(E.decideInboxItem(c.row, 'approve', null, '')); },
       onOk: function () { finish(c, doneVerb(c)); } });

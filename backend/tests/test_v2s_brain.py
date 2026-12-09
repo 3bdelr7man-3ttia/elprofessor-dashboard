@@ -541,7 +541,7 @@ def rowmap(res):
 def test_rules_groups_and_chips():
     res = rules()
     assert [g['title'] for g in res['groups']] == ['ملفات الخبراء والاستشارات', 'الدورات', 'الناس', 'المحتوى']      # R24 م٢: «الناس والدعوات» بقت «الناس»
-    assert [len(g['rows']) for g in res['groups']] == [9, 4, 2, 1]
+    assert [len(g['rows']) for g in res['groups']] == [9, 4, 1, 1]
     rm = rowmap(res)
     assert rm['assign']['control']['type'] == 'switch' and rm['assign']['control']['value'] is True
     assert rm['move']['control']['label'] == 'وحده'
@@ -591,7 +591,7 @@ def test_rules_stopped_marks_every_sla_rule():
 def test_rules_run_text_and_unavailable():
     rm = rowmap(rules())
     assert rm['move']['line'] == 'آخر تشغيل: منذ ٢٠ د'
-    assert rm['invite_remind']['line'] == 'لم يعمل حتى الآن'
+    assert 'invite_remind' not in rm      # المنصة ألغت تذكير الدعوات، فلا صفّ يدّعي أنه يعمل
     assert rm['first_review']['line'] == 'في ملفات الخبراء' and rm['offer_accept']['line'] == 'يعمل لحظة العرض' and rm['comments']['line'] == 'يعمل لحظة التعليق'
     dead = rowmap(rules(queue=None))
     assert dead['move']['line'] == 'آخر تشغيل: غير متاح بعد' and dead['live']['line'] == 'آخر تشغيل: غير متاح بعد'
@@ -1208,3 +1208,11 @@ def test_keys_card_contract_in_brain_js_and_css():
     mobile = css[css.index('@media(max-width:760px)'):]
     assert '.v2sb-kact .v3-btn2{flex:1 1 30%;min-height:52px' in mobile and '.v2sbk-roles button{min-height:52px' in mobile
     assert "ai: { ep: ['aiAgents'], src: ['status', 'switches', 'keys'] }" in js
+
+
+def test_the_automation_list_has_no_invite_reminder_row_or_label():
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, '..', '..', 'dashboard-cloud', 'v2-logic.js'), encoding='utf-8') as fh:
+        logic = fh.read()
+    for gone in ('invite_remind', 'invite_reminders', 'تذكير الدعوات', 'تذكير أصحاب الدعوات'):
+        assert gone not in logic, gone

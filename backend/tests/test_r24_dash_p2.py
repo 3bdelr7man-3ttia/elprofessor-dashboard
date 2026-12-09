@@ -412,7 +412,10 @@ def test_every_section_gets_the_strip_and_an_empty_one_is_a_single_line():
 
 @needs_node
 def test_strip_button_runs_the_same_function_the_old_drawer_calls():
-    o = ui({'inbox': [ROWS['trainer_solo']], 'mount': 'people', 'steps': [{'strip': '[data-a]', 'attr': {'data-a': 'p'}}]})
+    # «اقبل الطلب» للمدرّب: ورقة تأكيد أولًا، ولا نداء قبل الضغط على زرّ التأكيد
+    pre = ui({'inbox': [ROWS['trainer_solo']], 'mount': 'people', 'steps': [{'strip': '[data-a]', 'attr': {'data-a': 'p'}}]})
+    assert not [c for c in pre['calls'] if c['fn'] == 'decideInboxItem'] and 'سيُقبل طلب' in pre['modal']['html']
+    o = ui({'inbox': [ROWS['trainer_solo']], 'mount': 'people', 'steps': [{'strip': '[data-a]', 'attr': {'data-a': 'p'}}, {'modalClick': '#v2m_go'}]})
     assert {'fn': 'decideInboxItem', 'kind': 'trainer', 'id': 't2', 'ref': 'TRA-t2', 'action': 'approve', 'note': ''} in o['calls']
     assert any(c['fn'] == 'toast' and 'قُبل المدرّب' in c['t'] for c in o['calls'])
     # الإرسال: نفس EP.expertFileSend

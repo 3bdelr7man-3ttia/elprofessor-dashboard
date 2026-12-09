@@ -1893,6 +1893,8 @@
             return st === "pending" || st === "needs_info" || (st === "approved" && rr && /^(pending|needs_info)$/.test(String(rr.status || "")));
           });
           try { var VL = window.V2L && window.V2L.v2s && window.V2L.v2s.courses; if (VL && VL.videoOverdueCount) videoOverdue = VL.videoOverdueCount(apps, Date.now()); } catch (e) { videoOverdue = null; }
+          // «جاء من»: الاسم إن وُجد، وإلا تسمية عربية للقيمة الخام المعروفة، وغير المعروف فارغ لا إنجليزي خام.
+          var applyFromLabel = EP.applyFromLabel;
           // R20 (قرار المؤسس 2026-11-09): «طلب انضمام — خبير/مدرّب» حسب `join_as` على الطلب. بلا `join_as` ⇒ «طلب انضمام» بلا تخمين.
           var JOIN_AS_LBL = { expert: "خبير", trainer: "مدرّب", both: "خبير ومدرّب", other: "أخرى" };
           // R35 (قرار المؤسس 2026-11-18): طابور واحد «طلبات الانضمام» بنوعين: طلب جديد، و«إضافة صفة» (معتمد بصفة وعايز التانية — `role_request` على نفس الطلب).
@@ -1918,7 +1920,7 @@
               trType: rr ? "add_role" : "new", trAddRole: rr ? String(rr.role || "") : "", trInfo: rr ? String(rr.info_request || "") : String(ap.info_request || ""),
               trSpecs: specsOf(rr ? rr.expert_specialties : ap.expert_specialties, rr ? rr.expert_specialty_other : ap.expert_specialty_other),
               trBio: String((rr && rr.bio) || ap.bio || ""), trPhoto: String(ap.user_picture || ""), trBar: String((rr && rr.bar_number) || ap.bar_number || ""),
-              trFrom: String(ap.apply_from_name || ap.apply_from || ""), trOther: String(ap.join_other || ""), trTeach: String((rr && rr.headline) || ""),
+              trFrom: applyFromLabel(ap), trOther: String(ap.join_other || ""), trTeach: String((rr && rr.headline) || ""),
               trStatus: rr ? String(rr.status || "") : String(ap.status || ""),
             });
           });
@@ -3692,6 +3694,14 @@
           : ((e && e.message) || "تعذّر إنشاء الدعوة"));
         if (after) after();
       });
+  };
+
+  EP.applyFromLabel = function (ap) {
+    ap = ap || {};
+    var nm = String(ap.apply_from_name || "").trim();
+    if (nm) return nm;
+    var raw = String(ap.apply_from || "").trim().toLowerCase();
+    return { launch_invite: "دعوة خبير", launch_colleague: "دعوة زميل" }[raw] || "";
   };
 
   // سحب دعوة: الرمز يبطل. اللي سجّل بالفعل عنده حساب وما بيتمسّش — ده باب تسجيل، مش حساب.
