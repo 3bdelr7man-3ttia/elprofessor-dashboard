@@ -7986,7 +7986,7 @@ function v2LoadFlag(cb){
   try{EP.api('/v2/config').then(function(r){
     // D1-B: تذكّر آخر رد حاسم (مفتوح/مقفول) فيُخفى الشريط القديم من أول إطار في الفتحة الجاية. فشل أو تأخير = لا يُمسّ التذكّر.
     var on=!!(r&&r.enabled===true);
-    try{localStorage.setItem('ep_v2_shell',on?'1':'0');}catch(e){}
+    try{if(on)localStorage.setItem('ep_v2_shell','1');else localStorage.setItem('ep_v2_shell','0');}catch(e){}
     // فُتحت اللوحة الجديدة من التذكّر ثم ردّ الخادم ردًّا حاسمًا «مقفول» ⇒ نعيد التحميل على القديمة (نادر: المفتاح اتقفل من الخادم).
     if(done&&mem&&!on){try{location.reload();}catch(e){}return;}
     fin(on);}).catch(function(){fin(mem);});}catch(e){fin(false);}

@@ -12284,6 +12284,73 @@ def health():
         }
     return jsonify(body)
 
+# ============================================================
+# طلب مجمّع للقراءة — /api/batch
+# الخادم بعامل واحد يردّ على طلب واحد في المرّة، وفتح اللوحة يبعت ~٤٨ طلب قراءة فيقفوا طابورًا (≈٣-٤ ثواني).
+# هنا الواجهة تبعت المسارات كلها في طلب واحد، والخادم ينفّذها **بالتوازي** (خيوط) ويبثّ كل رد أول ما يجهز (سطر JSON لكل رد)،
+# فالرد البطيء ما يعطّلش الباقي. ⛔ قراءة فقط (GET)، وكل مسار يمرّ بنفس حراسة مساره بالحرف (التوكن والدور) عبر نفس التطبيق.
+# أي عطل هنا ⇒ الواجهة ترجع تبعت كل طلب لوحده كما كان.
+# ============================================================
+BATCH_MAX_PATHS = 80
+BATCH_WORKERS = 8
+_BATCH_PATH_RE = re.compile(r'^/[A-Za-z0-9_\-./?=&%:,+@~]*$')
+_BATCH_DENY_PREFIXES = ('/batch', '/auth/')
+
+
+def _batch_path_ok(p):
+    if not isinstance(p, str) or len(p) > 600 or not _BATCH_PATH_RE.match(p):
+        return False
+    bare = p.split('?', 1)[0]
+    if '..' in bare or '//' in bare:
+        return False
+    return not any(bare == d.rstrip('/') or bare.startswith(d) for d in _BATCH_DENY_PREFIXES)
+
+
+@app.route('/api/batch', methods=['POST'])
+@token_required
+def api_batch():
+    body = request.get_json(silent=True) or {}
+    paths = body.get('paths')
+    if not isinstance(paths, list) or not paths or len(paths) > BATCH_MAX_PATHS:
+        return jsonify({'error': 'قائمة المسارات غير صالحة'}), 400
+    if not all(_batch_path_ok(p) for p in paths):
+        return jsonify({'error': 'مسار غير مسموح في الطلب المجمّع'}), 400
+    fwd = {}
+    for h in ('Authorization', 'X-Forwarded-For', 'CF-Connecting-IP', 'User-Agent', 'Origin'):
+        v = request.headers.get(h)
+        if v:
+            fwd[h] = v
+    remote = request.remote_addr or '127.0.0.1'
+
+    def one(i, p):
+        try:
+            with app.test_client() as c:
+                r = c.get('/api' + p, headers=fwd, environ_base={'REMOTE_ADDR': remote})
+                try:
+                    data = json.loads(r.get_data(as_text=True) or 'null')
+                except Exception:
+                    data = None
+                return {'i': i, 's': r.status_code, 'b': data}
+        except Exception:
+            return {'i': i, 's': 500, 'b': {'error': 'تعذّر تنفيذ الطلب'}}
+
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    pool = ThreadPoolExecutor(max_workers=BATCH_WORKERS)
+    futs = [pool.submit(one, i, p) for i, p in enumerate(paths)]
+
+    def stream():
+        try:
+            for f in as_completed(futs):
+                yield json.dumps(f.result(), ensure_ascii=False, separators=(',', ':')) + '\n'
+        finally:
+            pool.shutdown(wait=False)
+
+    resp = Response(stream(), mimetype='application/x-ndjson')
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Accel-Buffering'] = 'no'
+    return resp
+
+
 # الملفات النصّية للواجهة (≈٣٫٨ ميجا JS/HTML) كانت تُرسل بلا ضغط — على خطّ ضعيف التحميل يتعدّى الثواني الثماني فتنكشف القائمة القديمة.
 # نضغطها gzip مرّة لكل (ملف، تعديل، حجم) ونحتفظ بالنتيجة في الذاكرة. أي عطل هنا ⇒ الإرسال العادي كما كان.
 _GZ_TYPES = {'.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8',

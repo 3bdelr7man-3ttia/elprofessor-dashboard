@@ -37,6 +37,94 @@
   // ---- helper الشبكة الموحّد ----
   // api(path, opts) -> Promise<json>  (يرفض الوعد عند خطأ مع .status و .data)
   function api(path, opts) {
+    // قراءة بسيطة (GET بلا خيارات) ⇒ تدخل الطلب المجمّع: كل القراءات المطلوبة في نفس اللحظة تروح للخادم في طلب واحد.
+    if (!opts && batchable(path)) return batchGet(path);
+    return apiDirect(path, opts);
+  }
+
+  // ---- الطلب المجمّع للقراءة (/batch) ----
+  // الخادم بيردّ على طلب واحد في المرّة، وفتح اللوحة كان يبعت ~٤٨ قراءة فيقفوا طابورًا. هنا بنجمعهم في طلب واحد،
+  // والخادم ينفّذهم بالتوازي ويبثّ كل رد أول ما يجهز (سطر لكل رد). أي عطل في المجمّع ⇒ كل قراءة تتبعت لوحدها كما كانت.
+  var BATCH_WINDOW_MS = 12, BATCH_MAX = 80, _bq = [], _bTimer = null, _bOff = false;
+  function batchable(path) {
+    if (_bOff || typeof path !== "string" || typeof ReadableStream === "undefined" || typeof TextDecoder === "undefined") return false;
+    if (!/^\/[A-Za-z0-9_\-.\/?=&%:,+@~]*$/.test(path) || path.length > 600) return false;
+    var bare = path.split("?")[0];
+    if (bare.indexOf("..") >= 0 || bare.indexOf("//") >= 0) return false;
+    return !(bare === "/batch" || bare.indexOf("/auth/") === 0 || bare === "/v2/config");
+  }
+  function batchGet(path) {
+    return new Promise(function (resolve, reject) {
+      _bq.push({ path: path, resolve: resolve, reject: reject, done: false });
+      if (_bq.length >= BATCH_MAX) { clearTimeout(_bTimer); _bTimer = null; batchFlush(); return; }
+      if (!_bTimer) _bTimer = setTimeout(function () { _bTimer = null; batchFlush(); }, BATCH_WINDOW_MS);
+    });
+  }
+  function batchDirect(job) {
+    if (job.done) return;
+    job.done = true;
+    apiDirect(job.path).then(job.resolve, job.reject);
+  }
+  function batchFlush() {
+    var jobs = _bq; _bq = [];
+    if (!jobs.length) return;
+    if (jobs.length === 1) { batchDirect(jobs[0]); return; }
+    // نفس المسار مطلوب مرّتين ⇒ ننفّذه مرّة، وكل طالب ياخد نسخته.
+    var paths = [], groups = [], seen = {};
+    jobs.forEach(function (j) {
+      var k = seen[j.path];
+      if (k == null) { k = seen[j.path] = paths.length; paths.push(j.path); groups.push([]); }
+      groups[k].push(j);
+    });
+    var fallback = function () { jobs.forEach(batchDirect); };
+    var settle = function (line) {
+      var m; try { m = JSON.parse(line); } catch (e) { return; }
+      var g = m && groups[m.i]; if (!g) return;
+      g.forEach(function (j, n) {
+        if (j.done) return;
+        j.done = true;
+        var data = m.b == null ? {} : (n === 0 ? m.b : JSON.parse(JSON.stringify(m.b)));
+        if (m.s === 401) {
+          clearToken(); EP.authed = false; EP.user = null;
+          showLogin("انتهت الجلسة — برجاء تسجيل الدخول من جديد.");
+          var err = new Error("unauthorized"); err.status = 401; err.data = data; j.reject(err); return;
+        }
+        if (!(m.s >= 200 && m.s < 300)) {
+          var e2 = new Error((data && data.error) || ("HTTP " + m.s)); e2.status = m.s; e2.data = data; j.reject(e2); return;
+        }
+        j.resolve(data);
+      });
+    };
+    var headers = { "Content-Type": "application/json" }, t = getToken();
+    if (t) headers["Authorization"] = "Bearer " + t;
+    var p;
+    try { p = rawFetch("/batch", { method: "POST", headers: headers, body: JSON.stringify({ paths: paths }) }); }
+    catch (e) { fallback(); return; }
+    p.then(function (r) {
+      var ct = (r.headers && r.headers.get && r.headers.get("Content-Type")) || "";
+      if (!r.ok || !r.body || ct.indexOf("ndjson") < 0) {
+        // خادم قديم أو مسار مش موجود ⇒ نقفل المجمّع لباقي الجلسة. أي عطل تاني ⇒ المرّة دي بس.
+        if (r.status === 404 || r.status === 405 || (r.ok && ct.indexOf("ndjson") < 0)) _bOff = true;
+        fallback(); return;
+      }
+      var reader = r.body.getReader(), dec = new TextDecoder(), buf = "";
+      var pump = function () {
+        return reader.read().then(function (x) {
+          if (x.value) buf += dec.decode(x.value, { stream: true });
+          var nl;
+          while ((nl = buf.indexOf("\n")) >= 0) { var line = buf.slice(0, nl); buf = buf.slice(nl + 1); if (line) settle(line); }
+          if (x.done) { if (buf) settle(buf); fallback(); return; } // اللي ما وصلش ردّه ⇒ يتبعت لوحده
+          return pump();
+        });
+      };
+      return pump();
+    }).catch(fallback);
+  }
+
+  // نقطة الشبكة الوحيدة في الملف: نفس الأصل /api فقط (حارس CSP في test_xss_hardening).
+  function rawFetch(path, init) { return fetch(API_BASE + path, init); }
+
+  function apiDirect(path, opts) {
     opts = opts || {};
     // رفع ملف (FormData): المتصفح يحدّد الـContent-Type بنفسه مع الحدود، والجسم يمرّ كما هو.
     var isForm = typeof FormData !== "undefined" && opts.body instanceof FormData;
@@ -44,7 +132,7 @@
     var t = getToken();
     if (t) headers["Authorization"] = "Bearer " + t;
     if (opts.headers) for (var k in opts.headers) headers[k] = opts.headers[k];
-    return fetch(API_BASE + path, {
+    return rawFetch(path, {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body != null ? (isForm || typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body)) : undefined,
